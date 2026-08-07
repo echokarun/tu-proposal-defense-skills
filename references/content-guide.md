@@ -71,3 +71,35 @@ one confident closing section. No new information.
 IEEE-numbered `[1] …` entries: books, papers, official docs of the technologies
 named in Technical Feasibility, and studied similar systems. 4–8 entries.
 Never cite anything the document doesn't actually rely on.
+
+---
+
+# Chapter-report stages (`progress` and `final`) — additional sections
+
+These stages use the full TU chapter structure (see section-structure.md).
+Guidance for the sections not covered above:
+
+- **1.4 Scope and Limitation** — what the delivered system covers (concrete
+  feature list) and, honestly, what it does not; name explicit exclusions
+  (e.g. biometrics, payments) and known constraints.
+- **1.5 Report Organization** — one paragraph walking Chapter 1 → References.
+- **2.1 Background Study** — the domain context and the existing workflow the
+  system replaces (absorbs the proposal's Study of Existing System).
+- **2.2 Literature Review** — cite each reference where it actually shaped a
+  decision (methodology choice, schema design, stack selection).
+- **3.x Analysis & Design** — reuse the proposal's diagrams: use-case under
+  Requirement Analysis, ER under Data Modeling, DFD under Process Modeling,
+  flowchart/architecture under Architectural Design; add a database schema
+  table and an Interface Design description of the actual screens.
+- **4.1.1 Tools Used** — a two-column table (tool → purpose), real tools only.
+- **4.1.2 Implementation Details** — module by module, what exists and how it
+  works; in `progress`, state completion honestly (percentages, pilot status).
+- **4.2 Testing** — test-case tables (ID / case / expected / result). In
+  `progress`, unfinished cases are marked "Pending" — never fabricate passes.
+- **5.1 Lesson Learnt / Outcome** — outcomes against the Chapter 1 objectives
+  plus genuine lessons; in `progress`, this carries the discoveries and
+  problems-faced material.
+- **5.2 Conclusion** — delivered value (`final`) or on-schedule assessment
+  (`progress`).
+- **5.3 Future Recommendations** — `final`: enhancements beyond scope;
+  `progress`: the ordered plan for the remaining work.

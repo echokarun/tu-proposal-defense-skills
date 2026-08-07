@@ -35,12 +35,26 @@ by `scripts/verify_docx.py`. This file is the single source of truth.
 - Headings get 12 pt space before (6 pt for level ≥ 2) to breathe; body
   paragraphs 6 pt space after. No first-line indent (TU block style).
 
+## Document skeleton & pagination (three Word sections)
+1. **Cover page** — no footer, no page number.
+2. **TABLE OF CONTENTS** — footer page numbers in lowercase roman (i, ii, …).
+3. **Body** — footer page numbers in arabic, **restarting at 1**.
+This matches the TU reference reports exactly.
+
 ## Structure elements
-- **Cover page**: centered block — TRIBHUVAN UNIVERSITY, college name, report
-  label ("A Proposal Defense Report on" / "A Mid-Term Defense Report on" /
-  "A Final Defense Report on"), project title, partial-fulfillment line with
-  program + semester, Submitted By (names + roll no.), Submitted To
-  (supervisor/department), date. Page break after. No page number on the cover.
+- **Cover page**: centered block, in this order (per the TU reference) —
+  optional college/TU logo (provided by the user; never fabricate one),
+  "Tribhuvan University" (14 bold), faculty line (12), report label
+  ("A Project Proposal Report / On", "A Mid-Term Progress Report / On", …,
+  14 bold), project title (16 bold), optional italic subtitle,
+  **Submitted To:** block (department / college / address), italic
+  partial-fulfillment line, **Submitted By:** names (+ roll no.), optional
+  supervisor, date.
+- **TABLE OF CONTENTS**: auto-generated from the section headings — centered
+  bold 16 title, one line per heading, indented 0.35" per level, dotted tab
+  leader to a right-aligned page number at the text edge. Page numbers are the
+  displayed **body** numbers (arabic, restart at 1) and are resolved by
+  generate.py's two-pass build, then verified against the final PDF.
 - **Figures**: image (or bordered placeholder frame) centered; caption **below**,
   centered, format `Figure <n>: <caption>`.
 - **Tables**: caption **above**, centered, format `Table <n>: <caption>`;
@@ -51,7 +65,8 @@ by `scripts/verify_docx.py`. This file is the single source of truth.
   A caption above (`Table n: Gantt Chart …`) and a legend line below. All text
   Times New Roman.
 - **References**: numbered `[1] …` entries, 12 pt, 1.5 spacing (IEEE style).
-- **Page numbers**: footer, centered, Times New Roman 12 pt, suppressed on cover.
+- **Page numbers**: footer, centered, Times New Roman 12 pt, per the skeleton
+  above (cover none / TOC roman / body arabic from 1).
 
 ## Diagrams (rendered images)
 - Flowchart, Use-Case, DFD Level-0, ER, and Gantt are rendered by

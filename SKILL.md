@@ -2,11 +2,13 @@
 name: tu-defense-report
 description: >
   Generate Tribhuvan University (TU) project defense documents — Proposal Defense,
-  Mid-Term Defense, or Final Defense — for any TU semester project (BCA / B.Sc.CSIT /
-  BIM / BIT, 4th sem, 6th sem, etc.) as a strictly formatted A4 .docx, plus an
-  optional matching .pptx presentation. Use when the user asks for a "proposal
-  defense", "mid defense", "TU proposal", "project proposal report", "defense
-  presentation", or gives a topic/text/PDF and wants a TU-format defense document.
+  Mid-Term Defense, Mid-Term Progress Report, or Final Report — for any TU semester
+  project (BCA / B.Sc.CSIT / BIM / BIT, 4th sem, 6th sem, etc.) as a verified A4
+  PDF (+ editable .docx source and optional .pptx presentation), with an
+  auto-generated TABLE OF CONTENTS and rendered diagrams. Use when the user asks
+  for a "proposal defense", "mid defense", "progress report", "final report",
+  "TU proposal", "defense presentation", or gives a topic/text/PDF and wants a
+  TU-format defense document.
 ---
 
 # TU Defense Report Generator
@@ -23,7 +25,11 @@ The user provides the project idea as **plain text, a chat message, or a PDF/doc
 - If the input is only a topic name, generate the content yourself as a domain expert.
 
 Determine (ask ONLY if truly missing and not inferable):
-1. **Defense type**: `proposal` | `mid` | `final` — controls the closing section (see rules).
+1. **Defense stage**: `proposal` | `mid` (defense-style, Discoveries instead of
+   Conclusion) | `progress` (chapter-based mid-term progress report, TU
+   reference style) | `final` (full chapter-based report). If the user says
+   "mid defense" ask which style only when their college's format is unknown;
+   default to `mid`.
 2. **Project title**, program (BCA/BSc.CSIT/BIM/BIT), semester, college name,
    student name(s) + roll numbers, supervisor name, date. Missing cover details →
    use bracketed placeholders like `[College Name]`, never invent real names.
@@ -38,12 +44,17 @@ scratchpad or the user's chosen output folder as `content.json`.
 
 Content quality rules (non-negotiable):
 - **Objectives: maximum 3 bullet points**, each starting with "To …".
-- Feasibility Study contains **only** Technical and Operational feasibility.
+- Feasibility contains **only** Technical and Operational feasibility.
 - Methodology names and justifies Iterative or Incremental for THIS project.
 - Every section written specifically about the user's project — no generic filler.
-- `proposal`/`final` → ends with **Conclusion** then References.
-  `mid` → **NO Conclusion**; instead **Discoveries and Findings** (with Work
-  Completed / Problems Faced / Work Remaining) then References.
+- Closing section by stage: `proposal` → **Conclusion**; `mid` → **NO
+  Conclusion**, instead **Discoveries and Findings** (Work Completed / Problems
+  Faced / Work Remaining); `progress`/`final` → **Chapter 5: Conclusion and
+  Future Recommendations** (Lesson Learnt / Outcome → Conclusion → Future
+  Recommendations). References always last.
+- Chapter-style headings (`Chapter 1: Introduction`) per the TU reference
+  reports; the TABLE OF CONTENTS is generated automatically from the headings —
+  never author it as a section.
 
 ### Step 3 — Diagrams (real rendered images, required)
 The document needs: Flowchart, Use-Case Diagram, DFD Level-0, ER Diagram, and a
@@ -60,39 +71,31 @@ actors, real entities/attributes/keys, real data flows, real schedule.
 `"placeholder"` entries are a last resort for when matplotlib is unavailable —
 the verifier rejects them while the engine works.
 
-### Step 4 — Build the .docx (editable source)
+### Step 4 — Generate (build + verify + PDF, one command)
 ```bash
-python3 <skill-dir>/scripts/build_docx.py content.json "<Project Title> - <Defense Type> Defense.docx"
+python3 <skill-dir>/scripts/generate.py content.json "<Project Title> - <Stage>"
 ```
-The builder enforces every format rule itself (A4, margins, Times New Roman
-everywhere including tables/Gantt/captions/page numbers, sizes 16/14/12, 1.5 line
-spacing, justified body) and renders all `"diagram"` PNGs into an `assets/`
-folder next to the output. Never hand-edit XML or use another docx path.
+`generate.py` runs the whole pipeline: pass-1 build → temporary PDF → resolve
+real TOC page numbers → pass-2 build → `verify_docx.py` (4 passes: geometry,
+typography, spacing, structure/TOC/stage rules) → `export_pdf.py` (Pass 5:
+A4, embedded Times-family fonts, diagrams intact, **TOC page numbers verified
+against where every heading actually lands**). It produces
+`<name>.pdf` (the deliverable — present it / import into Canva) and
+`<name>.docx` (editable source). **All 5 passes must PASS**; if any fails, fix
+the content JSON — never ship an unverified file, never silence a check, and
+never hand-edit XML or use another docx/PDF path.
 
-### Step 5 — VERIFY (mandatory, 4 passes)
-```bash
-python3 <skill-dir>/scripts/verify_docx.py "<output>.docx" content.json
-```
-Runs 4 independent verification passes — Pass 1 page geometry, Pass 2 typography,
-Pass 3 spacing/alignment, Pass 4 structure & defense-type rules (including: every
-declared diagram actually rendered into the document, and no placeholders while
-the diagram engine is available). **All 4 must print PASS.** If any pass fails,
-fix the content JSON or report the builder bug — never ship an unverified file,
-and never silence a check.
+The document skeleton is built automatically: cover page (unnumbered) →
+TABLE OF CONTENTS (dotted leaders, page numbers, roman-numeral footer) →
+body (arabic page numbers restarting at 1), exactly like the TU reference
+reports. Canva-friendliness: text stays real text (Canva maps it to its own
+Times New Roman on import) and each diagram imports as a selectable, movable
+image. Deliver **both** files, PDF first.
 
-### Step 6 — Export the PDF deliverable (mandatory, Pass 5)
-```bash
-python3 <skill-dir>/scripts/export_pdf.py "<output>.docx"
-```
-**The PDF is the file the user presents and imports into Canva**; the .docx is
-kept alongside as the editable source. The exporter converts via LibreOffice
-with font embedding and then verifies the PDF itself (Pass 5): A4 page size,
-Times-family fonts only and embedded, and the diagram images preserved as
-discrete objects. Canva-friendliness: text stays real text (Canva maps it to
-its own Times New Roman on import) and each diagram imports as a selectable,
-movable image. Deliver **both** files, PDF first.
+The individual scripts (`build_docx.py`, `verify_docx.py`, `export_pdf.py`)
+remain available for debugging a single stage of the pipeline.
 
-### Step 7 — Presentation (when asked, or offer it)
+### Step 5 — Presentation (when asked, or offer it)
 ```bash
 python3 <skill-dir>/scripts/build_pptx.py content.json "<Project Title> - Defense Slides.pptx"
 ```
@@ -116,16 +119,21 @@ Full detail in `references/format-spec.md`. Summary:
 | Child headings (a., b., 1., 2., …) | 12 pt bold |
 | Paragraph text | 12 pt, justified, **1.5 line spacing** |
 | Captions | Figures below the figure, Tables above the table, centered, 12 pt |
-| Page numbers | footer, centered, cover page excluded |
+| TABLE OF CONTENTS | auto-generated; dotted leaders + verified page numbers; roman footer |
+| Page numbers | footer, centered; cover unnumbered; TOC roman (i, ii); body arabic restarting at 1 |
 
 ## Hard rules
 - Never generate the docx by hand (raw XML, LibreOffice macros, md-to-docx
   converters) — only `build_docx.py`, or formatting guarantees are lost.
-- Never skip `verify_docx.py` or `export_pdf.py`. Never present a failing file
-  as done. The PDF (not the docx) is what the user presents.
+- Always generate through `generate.py` — it is the only path that resolves and
+  verifies TOC page numbers. Never present a failing file as done. The PDF (not
+  the docx) is what the user presents.
 - Diagrams must be real rendered `"diagram"` images specific to the project —
   placeholders only when matplotlib is genuinely unavailable.
-- Mid defense must never contain a "Conclusion" heading; proposal/final must.
+- `mid` must never contain a "Conclusion" heading; `proposal` ends with
+  Conclusion; `progress`/`final` end with "Chapter 5: Conclusion and Future
+  Recommendations". References always last.
 - Objectives >3 bullets is a structural failure — trim before building.
+- Never author a "Table of Contents" section in the JSON — it is generated.
 - Do not add sections beyond the mandated tree unless the user explicitly asks;
   if they do ask, keep numbering consistent and re-run verification.

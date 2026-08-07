@@ -1,13 +1,22 @@
 #!/usr/bin/env python3
 """Build a TU defense-format .docx from a content JSON.
 
-Usage: python3 build_docx.py content.json output.docx
+Usage: build_docx.py content.json output.docx [toc_map.json]
 
-Enforces (see references/format-spec.md):
-  A4; margins L=1.5" T/B/R=1"; Times New Roman on every run (incl. eastAsia/cs);
-  headings 16/14/12 bold; body 12pt justified 1.5 line spacing; captions
-  (figures below, tables above); native shaded Gantt table; footer page numbers
-  suppressed on the cover page.
+Document skeleton (three Word sections, per the TU reference reports):
+  section 1  cover page            — no footer/page number
+  section 2  TABLE OF CONTENTS    — roman page numbers (i, ii, …)
+  section 3  body                  — arabic page numbers restarting at 1
+
+The TOC is generated automatically from the section headings with dotted
+leaders and right-aligned page numbers. Page numbers come from toc_map.json
+(heading → displayed body page), produced by generate.py's first pass; without
+a map the numbers are left blank (pass-1 layout is identical either way).
+
+Everything else per references/format-spec.md: A4; margins L=1.5" T/B/R=1";
+Times New Roman on every run (incl. eastAsia/cs); headings 16/14/12 bold;
+body 12pt justified 1.5 line spacing; figure captions below / table captions
+above; diagrams rendered via diagram_lib.
 """
 
 import json
@@ -15,9 +24,9 @@ import os
 import sys
 
 from docx import Document
-from docx.enum.section import WD_ORIENT
+from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Mm, Pt, RGBColor
@@ -27,13 +36,15 @@ SIZE_TITLE = 16       # cover project title + level-1 headings
 SIZE_SUBHEAD = 14     # level-2 headings + cover institution lines
 SIZE_BODY = 12        # body, level-3+ headings, tables, captions, page numbers
 LINE_SPACING = 1.5
+USABLE_WIDTH_IN = 5.77   # A4 width 8.27" minus 1.5" + 1" margins
 GANTT_PLANNED = "4472C4"   # blue
 GANTT_DONE = "70AD47"      # green
 
 REPORT_LABELS = {
-    "proposal": "A Proposal Defense Report on",
-    "mid": "A Mid-Term Defense Report on",
-    "final": "A Final Defense Report on",
+    "proposal": "A Project Proposal Report\nOn",
+    "mid": "A Mid-Term Defense Report\nOn",
+    "progress": "A Mid-Term Progress Report\nOn",
+    "final": "A Final Project Report\nOn",
 }
 
 
@@ -99,7 +110,6 @@ def style_cell(cell, text="", bold=False, size=SIZE_BODY,
     p.paragraph_format.alignment = align
     p.paragraph_format.line_spacing = 1.0
     p.paragraph_format.space_after = Pt(0)
-    # Even empty cells get a formatted (empty-text is skipped) run only if text.
     if text != "":
         set_run_font(p.add_run(str(text)), size=size, bold=bold)
 
@@ -154,8 +164,7 @@ def add_placeholder(doc, caption, counters):
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     cell = tbl.rows[0].cells[0]
     cell.width = Inches(5.5)
-    tr = tbl.rows[0]
-    tr.height = Inches(2.8)
+    tbl.rows[0].height = Inches(2.8)
     cell.text = ""
     p = cell.paragraphs[0]
     p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -184,7 +193,8 @@ def add_table(doc, spec, counters):
     para(doc, "", space_after=6)
 
 
-def add_gantt(doc, spec, counters):
+def add_gantt_table(doc, spec, counters):
+    """Legacy shaded-table Gantt (the image form via diagram_lib is preferred)."""
     counters.table += 1
     add_caption(doc, "Table", counters.table,
                 spec.get("caption", "Gantt Chart of the Project"))
@@ -200,17 +210,13 @@ def add_gantt(doc, spec, counters):
     tbl = doc.add_table(rows=1 + len(tasks), cols=1 + len(labels))
     tbl.style = "Table Grid"
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
-    # Fixed layout: wide activity column, equal period columns. Usable width on
-    # A4 with 1.5"/1" margins is 5.77".
     tbl.autofit = False
     tblPr = tbl._tbl.tblPr
     layout = OxmlElement("w:tblLayout")
     layout.set(qn("w:type"), "fixed")
     tblPr.append(layout)
     name_w = Inches(1.7)
-    period_w = Inches(min(0.42, (5.77 - 1.7) / len(labels)))
-    # Width must live in tblGrid's gridCol elements (what Word/LibreOffice
-    # actually honor for fixed layout), plus tcW on each cell.
+    period_w = Inches(min(0.42, (USABLE_WIDTH_IN - 1.7) / len(labels)))
     grid_cols = tbl._tbl.tblGrid.findall(qn("w:gridCol"))
     widths = [name_w] + [period_w] * len(labels)
     for col, w in zip(grid_cols, widths):
@@ -243,10 +249,30 @@ def add_gantt(doc, spec, counters):
          align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=10)
 
 
-def add_footer_page_numbers(doc):
-    section = doc.sections[0]
-    section.different_first_page_header_footer = True  # no number on cover
-    footer = section.footer
+# ------------------------------------------------------------- page plumbing
+
+def set_geometry(section):
+    section.orientation = WD_ORIENT.PORTRAIT
+    section.page_width = Mm(210)
+    section.page_height = Mm(297)
+    section.left_margin = Inches(1.5)
+    section.right_margin = Inches(1)
+    section.top_margin = Inches(1)
+    section.bottom_margin = Inches(1)
+
+
+def set_page_number_format(section, fmt, start=None):
+    sectPr = section._sectPr
+    pgNumType = sectPr.find(qn("w:pgNumType"))
+    if pgNumType is None:
+        pgNumType = OxmlElement("w:pgNumType")
+        sectPr.append(pgNumType)
+    pgNumType.set(qn("w:fmt"), fmt)
+    if start is not None:
+        pgNumType.set(qn("w:start"), str(start))
+
+
+def add_page_field(footer):
     p = footer.paragraphs[0]
     p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
     run = p.add_run()
@@ -263,58 +289,93 @@ def add_footer_page_numbers(doc):
     run._element.append(fld_end)
 
 
-def add_cover(doc, cover, defense_type):
-    def cline(text, size=SIZE_BODY, bold=False, before=0, after=6):
-        return para(doc, text, size=size, bold=bold,
+# --------------------------------------------------------------- cover & TOC
+
+def add_cover(doc, cover, defense_type, base_dir):
+    def cline(text, size=SIZE_BODY, bold=False, italic=False, before=0,
+              after=6):
+        return para(doc, text, size=size, bold=bold, italic=italic,
                     align=WD_ALIGN_PARAGRAPH.CENTER,
                     space_before=before, space_after=after)
 
-    cline(cover.get("university", "TRIBHUVAN UNIVERSITY").upper(),
-          size=SIZE_SUBHEAD, bold=True, before=24)
-    cline(cover.get("college", "[College Name]"), size=SIZE_SUBHEAD, bold=True)
-    if cover.get("address"):
-        cline(cover["address"], size=SIZE_BODY)
+    logo = cover.get("logo")
+    if logo:
+        path = logo if os.path.isabs(logo) else os.path.join(base_dir, logo)
+        if os.path.exists(path):
+            p = doc.add_paragraph()
+            p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.space_before = Pt(12)
+            run = p.add_run()
+            set_run_font(run)
+            run.add_picture(path, width=Inches(1.2))
+    cline(cover.get("university", "Tribhuvan University"),
+          size=SIZE_SUBHEAD, bold=True, before=0 if logo else 30)
+    if cover.get("faculty"):
+        cline(cover["faculty"], size=SIZE_BODY)
     label = cover.get("report_label") or REPORT_LABELS[defense_type]
-    cline(label, size=SIZE_BODY, before=30)
-    cline(f"“{cover['title']}”", size=SIZE_TITLE, bold=True, after=12)
+    first = True
+    for line in label.split("\n"):
+        cline(line, size=SIZE_SUBHEAD, bold=True, before=24 if first else 0)
+        first = False
+    cline(cover["title"], size=SIZE_TITLE, bold=True)
+    if cover.get("subtitle"):
+        cline(cover["subtitle"], size=SIZE_BODY, italic=True)
+    cline("Submitted To:", size=SIZE_BODY, bold=True, before=24)
+    for line in cover.get("submitted_to", "[Department]").split("\n"):
+        cline(line, size=SIZE_BODY)
     cline(cover.get(
         "fulfillment",
         "In partial fulfillment of the requirements of the degree"),
-        size=SIZE_BODY, before=18)
-    cline("Submitted By", size=SIZE_BODY, bold=True, before=30)
+        size=SIZE_BODY, italic=True, before=18)
+    cline("Submitted By:", size=SIZE_BODY, bold=True, before=24)
     for name in cover.get("submitted_by", ["[Student Name]"]):
         cline(name, size=SIZE_BODY)
-    cline("Submitted To", size=SIZE_BODY, bold=True, before=18)
-    for line in cover.get("submitted_to", "[Department]").split("\n"):
-        cline(line, size=SIZE_BODY)
     if cover.get("supervisor"):
-        cline("Under the Supervision of", size=SIZE_BODY, bold=True, before=18)
+        cline("Under the Supervision of", size=SIZE_BODY, bold=True, before=12)
         cline(cover["supervisor"], size=SIZE_BODY)
-    cline(cover.get("date", ""), size=SIZE_BODY, before=24)
-    doc.add_page_break()
+    if cover.get("date"):
+        cline(cover["date"], size=SIZE_BODY, before=12)
 
 
-def build(content_path, out_path):
+def add_toc(doc, sections, toc_map):
+    para(doc, "TABLE OF CONTENTS", size=SIZE_TITLE, bold=True,
+         align=WD_ALIGN_PARAGRAPH.CENTER, space_before=6, space_after=12)
+    for sec in sections:
+        h = sec.get("heading")
+        if not h:
+            continue
+        level = int(sec.get("level", 1))
+        p = doc.add_paragraph()
+        pf = p.paragraph_format
+        pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        pf.line_spacing = LINE_SPACING
+        pf.space_after = Pt(0)
+        pf.left_indent = Inches(0.35 * (level - 1))
+        pf.tab_stops.add_tab_stop(Inches(USABLE_WIDTH_IN),
+                                  WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        page_no = str(toc_map.get(h, "")) if toc_map else ""
+        set_run_font(p.add_run(h + "\t" + page_no), size=SIZE_BODY)
+
+
+# --------------------------------------------------------------------- build
+
+def build(content_path, out_path, toc_map_path=None):
     with open(content_path, encoding="utf-8") as f:
         content = json.load(f)
+    toc_map = {}
+    if toc_map_path:
+        with open(toc_map_path, encoding="utf-8") as f:
+            toc_map = json.load(f)
     base_dir = os.path.dirname(os.path.abspath(content_path))
+    out_dir = os.path.dirname(os.path.abspath(out_path)) or "."
     defense_type = content.get("defense_type", "proposal")
     if defense_type not in REPORT_LABELS:
         sys.exit(f"defense_type must be one of {list(REPORT_LABELS)}")
+    want_toc = content.get("toc", True)
 
     doc = Document()
 
-    # Page geometry — A4, TU margins.
-    section = doc.sections[0]
-    section.orientation = WD_ORIENT.PORTRAIT
-    section.page_width = Mm(210)
-    section.page_height = Mm(297)
-    section.left_margin = Inches(1.5)
-    section.right_margin = Inches(1)
-    section.top_margin = Inches(1)
-    section.bottom_margin = Inches(1)
-
-    # Belt-and-braces: default document styles also to TNR 12.
+    # Belt-and-braces: default document style also TNR 12.
     normal = doc.styles["Normal"]
     normal.font.name = FONT
     normal.font.size = Pt(SIZE_BODY)
@@ -326,10 +387,30 @@ def build(content_path, out_path):
     for slot in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
         rfonts.set(qn(slot), FONT)
 
-    add_footer_page_numbers(doc)
-    add_cover(doc, content.get("cover", {}), defense_type)
+    # Section 1: cover — no footer.
+    sec1 = doc.sections[0]
+    set_geometry(sec1)
+    add_cover(doc, content.get("cover", {}), defense_type, base_dir)
 
-    out_dir = os.path.dirname(os.path.abspath(out_path)) or "."
+    # Section 2: TABLE OF CONTENTS — roman numerals starting at i.
+    if want_toc:
+        sec2 = doc.add_section(WD_SECTION.NEW_PAGE)
+        set_geometry(sec2)
+        set_page_number_format(sec2, "lowerRoman", start=1)
+        sec2.footer.is_linked_to_previous = False
+        add_page_field(sec2.footer)
+        add_toc(doc, content["sections"], toc_map)
+
+    # Section 3: body — arabic numerals restarting at 1.
+    sec3 = doc.add_section(WD_SECTION.NEW_PAGE)
+    set_geometry(sec3)
+    set_page_number_format(sec3, "decimal", start=1)
+    if not want_toc:
+        sec3.footer.is_linked_to_previous = False
+        add_page_field(sec3.footer)
+    # (with a TOC, sec3's footer stays linked to sec2's PAGE field and only
+    # the number format changes)
+
     counters = Counters()
     for idx, sec in enumerate(content["sections"]):
         if sec.get("heading"):
@@ -341,7 +422,7 @@ def build(content_path, out_path):
         if sec.get("table"):
             add_table(doc, sec["table"], counters)
         if sec.get("gantt"):
-            add_gantt(doc, sec["gantt"], counters)
+            add_gantt_table(doc, sec["gantt"], counters)
         if sec.get("diagram"):
             add_diagram(doc, sec, counters, base_dir, out_dir, idx)
         elif sec.get("image"):
@@ -356,6 +437,6 @@ def build(content_path, out_path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("Usage: build_docx.py content.json output.docx")
-    build(sys.argv[1], sys.argv[2])
+    if len(sys.argv) not in (3, 4):
+        sys.exit("Usage: build_docx.py content.json output.docx [toc_map.json]")
+    build(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) == 4 else None)

@@ -46,7 +46,43 @@ def export(docx_path, pdf_path=None):
     return produced
 
 
-def verify(pdf_path):
+def verify_toc(pdf_path, content_path, failures):
+    """TOC page numbers must all agree with where headings actually appear."""
+    import json
+    with open(content_path, encoding="utf-8") as f:
+        content = json.load(f)
+    if not content.get("toc", True):
+        return
+    headings = [s["heading"] for s in content["sections"] if s.get("heading")]
+    n = int(re.search(r"Pages:\s+(\d+)",
+                      run(["pdfinfo", pdf_path]).stdout).group(1))
+    pages = [run(["pdftotext", "-f", str(p), "-l", str(p), pdf_path, "-"]).stdout
+             for p in range(1, n + 1)]
+    toc_page = next((i for i, t in enumerate(pages)
+                     if "TABLE OF CONTENTS" in t), None)
+    if toc_page is None:
+        failures.append("TABLE OF CONTENTS page not found in PDF")
+        return
+    toc_text = pages[toc_page]
+    offsets = set()
+    for h in headings:
+        m = re.search(re.escape(h) + r"\s*\.{2,}\s*(\d+)", toc_text)
+        if not m:
+            failures.append(f"TOC entry with page number missing: {h!r}")
+            continue
+        claimed = int(m.group(1))
+        actual = next((i for i in range(toc_page + 1, n) if h in pages[i]),
+                      None)
+        if actual is None:
+            failures.append(f"heading not found in PDF body: {h!r}")
+            continue
+        offsets.add(actual - claimed)
+    if len(offsets) > 1:
+        failures.append(f"TOC page numbers inconsistent with actual heading "
+                        f"pages (offsets {sorted(offsets)})")
+
+
+def verify(pdf_path, content_path=None):
     failures = []
     info = run(["pdfinfo", pdf_path]).stdout
     pages = int(re.search(r"Pages:\s+(\d+)", info).group(1))
@@ -73,21 +109,28 @@ def verify(pdf_path):
 
     images = run(["pdfimages", "-list", pdf_path]).stdout
     n_images = len([l for l in images.splitlines()[2:] if l.strip()])
+
+    if content_path:
+        verify_toc(pdf_path, content_path, failures)
+
     print(f"PDF: {pages} pages, page size {w:.1f}x{h:.1f}pt, "
           f"{len(font_lines)} font(s), {n_images} image object(s)")
     if failures:
-        print("FAIL — Pass 5: PDF export (A4, embedded Times, images)")
+        print("FAIL — Pass 5: PDF export (A4, embedded Times, images, TOC)")
         for f in failures:
             print(f"   · {f}")
         sys.exit(1)
-    print("PASS — Pass 5: PDF export (A4, embedded Times fonts, "
+    print("PASS — Pass 5: PDF export (A4, embedded Times fonts, accurate TOC, "
           "Canva-importable)")
     return n_images
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        sys.exit("Usage: export_pdf.py input.docx [output.pdf]")
-    out = export(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
-    verify(out)
+        sys.exit("Usage: export_pdf.py input.docx [output.pdf] [content.json]")
+    args = sys.argv[1:]
+    content = next((a for a in args[1:] if a.endswith(".json")), None)
+    pdf_out = next((a for a in args[1:] if a.endswith(".pdf")), None)
+    out = export(args[0], pdf_out)
+    verify(out, content)
     print(f"Exported: {out}")

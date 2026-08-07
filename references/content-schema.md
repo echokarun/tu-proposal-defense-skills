@@ -2,18 +2,20 @@
 
 ```jsonc
 {
-  "defense_type": "proposal",        // "proposal" | "mid" | "final"  (required)
+  "defense_type": "proposal",        // "proposal" | "mid" | "progress" | "final"  (required)
+  "toc": true,                        // optional; default true — auto-generated TABLE OF CONTENTS
   "cover": {                          // all strings; use "[Bracketed]" placeholders if unknown
-    "university": "TRIBHUVAN UNIVERSITY",
-    "college": "[College Name]",
-    "address": "[College Address]",           // optional
-    "report_label": "A Proposal Defense Report on",  // optional — auto-set from defense_type if omitted
+    "university": "Tribhuvan University",
+    "faculty": "Faculty of Humanities & Social Science",  // optional line under university
+    "logo": "tu-logo.png",                    // optional — path to a logo the USER provides
+    "report_label": "A Project Proposal Report\nOn",  // optional — auto-set from defense_type
     "title": "Smart Attendance Management System",
-    "fulfillment": "In partial fulfillment of the requirements for the degree of Bachelor of Computer Application (BCA), 6th Semester",
+    "subtitle": "A Web-Based Attendance Management System",  // optional italic line
+    "fulfillment": "In Partial Fulfillment of the requirement for the Bachelor in Computer Application (BCA)",
+    "submitted_to": "Department of Computer Application\n[College Name]\n[College Address]",
     "submitted_by": ["[Student Name] (Roll No: [xx])"],   // list, one per student
-    "submitted_to": "Department of Computer Application\n[College Name]",
     "supervisor": "[Supervisor Name]",        // optional
-    "date": "August 2026"
+    "date": "August 2026"                     // optional
   },
   "sections": [                       // rendered in order — follow section-structure.md exactly
     {

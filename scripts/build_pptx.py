@@ -176,25 +176,38 @@ def derive_slides(content):
 
     meth = sec_bullets("methodology", 4)
     feas = (sec_bullets("technical feasibility", 2)
-            + sec_bullets("operational feasibility", 2))
+            + sec_bullets("operational feasibility", 2)) \
+        or sec_bullets("feasibility", 4)
     if meth:
         slides.append({"title": "Methodology", "bullets": meth})
     if feas:
         slides.append({"title": "Feasibility Study", "bullets": feas})
 
     for s in secs:
-        img, ph = s.get("image"), s.get("placeholder")
         head = s.get("heading", "")
-        title = re.sub(r"^[0-9a-z.]+\s+", "", head) or "System Design"
-        if img:
+        title = re.sub(r"^(chapter\s+\d+:\s*|[0-9a-z.]+\s+)", "", head,
+                       flags=re.I) or "System Design"
+        diag, img, ph = s.get("diagram"), s.get("image"), s.get("placeholder")
+        if diag and diag.get("type") == "gantt":
+            slides.append({"gantt": diag})
+        elif diag:
+            slides.append({"title": title, "diagram": diag})
+        elif img:
             slides.append({"title": title, "image": img["path"],
                            "caption": img.get("caption", title)})
         elif ph:
             slides.append({"title": title, "placeholder": ph})
-
-    for s in secs:
-        if s.get("gantt"):
+        elif s.get("gantt"):
             slides.append({"gantt": s["gantt"]})
+
+    if content.get("defense_type") in ("progress", "final"):
+        impl = sec_bullets("implementation details", 4) \
+            or sec_bullets("implementation", 4)
+        test = sec_bullets("testing", 4)
+        if impl:
+            slides.append({"title": "Implementation", "bullets": impl})
+        if test:
+            slides.append({"title": "Testing", "bullets": test})
 
     outcome = sec_bullets("outcome", 4)
     if outcome:
@@ -258,9 +271,20 @@ def build(content_path, out_path):
                     color=DARK if bold else BODY_COLOR)
         y += 0.75 if size >= TITLE_SIZE else 0.55
 
-    for spec in content.get("slides") or derive_slides(content):
+    for si, spec in enumerate(content.get("slides") or derive_slides(content)):
         if "gantt" in spec:
             add_gantt_slide(prs, spec["gantt"])
+            continue
+        if "diagram" in spec:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import diagram_lib
+            assets = os.path.join(
+                os.path.dirname(os.path.abspath(out_path)) or ".", "assets")
+            os.makedirs(assets, exist_ok=True)
+            png = os.path.join(assets,
+                               f"slide-{si:02d}-{spec['diagram']['type']}.png")
+            diagram_lib.render(spec["diagram"], png)
+            add_image_slide(prs, spec["title"], png)
             continue
         if "image" in spec:
             path = spec["image"]
