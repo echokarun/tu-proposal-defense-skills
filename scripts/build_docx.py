@@ -75,10 +75,12 @@ def heading(doc, text, level):
 
 
 def bullet(doc, text):
-    p = para(doc, style="List Bullet")
-    set_run_font(p.add_run(text), size=SIZE_BODY)
-    p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-    p.paragraph_format.line_spacing = LINE_SPACING
+    # A literal "•" run instead of the List Bullet style: list styles render
+    # their glyph in OpenSymbol/Symbol, which would break the all-TNR rule.
+    p = para(doc)
+    p.paragraph_format.left_indent = Inches(0.5)
+    p.paragraph_format.first_line_indent = Inches(-0.25)
+    set_run_font(p.add_run("•\t" + text), size=SIZE_BODY)
     return p
 
 
@@ -112,6 +114,21 @@ def add_caption(doc, kind, n, text):
     label = f"{kind} {n}: {text}"
     return para(doc, label, size=SIZE_BODY, align=WD_ALIGN_PARAGRAPH.CENTER,
                 space_before=4, space_after=10)
+
+
+def add_diagram(doc, sec, counters, base_dir, out_dir, index):
+    """Render a diagram spec to PNG via diagram_lib and insert it as a figure."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import diagram_lib
+    spec = sec["diagram"]
+    caption = spec.get("caption") or spec["type"].title() + " Diagram"
+    assets = os.path.join(out_dir, "assets")
+    os.makedirs(assets, exist_ok=True)
+    png = os.path.join(assets, f"{index:02d}-{spec['type']}.png")
+    diagram_lib.render(spec, png)
+    add_image(doc, {"path": png, "caption": caption,
+                    "width_in": spec.get("width_in", 5.7)},
+              counters, base_dir)
 
 
 def add_image(doc, spec, counters, base_dir):
@@ -312,8 +329,9 @@ def build(content_path, out_path):
     add_footer_page_numbers(doc)
     add_cover(doc, content.get("cover", {}), defense_type)
 
+    out_dir = os.path.dirname(os.path.abspath(out_path)) or "."
     counters = Counters()
-    for sec in content["sections"]:
+    for idx, sec in enumerate(content["sections"]):
         if sec.get("heading"):
             heading(doc, sec["heading"], int(sec.get("level", 1)))
         for text in sec.get("body", []):
@@ -324,7 +342,9 @@ def build(content_path, out_path):
             add_table(doc, sec["table"], counters)
         if sec.get("gantt"):
             add_gantt(doc, sec["gantt"], counters)
-        if sec.get("image"):
+        if sec.get("diagram"):
+            add_diagram(doc, sec, counters, base_dir, out_dir, idx)
+        elif sec.get("image"):
             add_image(doc, sec["image"], counters, base_dir)
         elif sec.get("placeholder"):
             add_placeholder(doc, sec["placeholder"], counters)

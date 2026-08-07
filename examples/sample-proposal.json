@@ -6,7 +6,9 @@
     "address": "[College Address]",
     "title": "Smart Attendance Management System",
     "fulfillment": "In partial fulfillment of the requirements for the degree of Bachelor of Computer Application (BCA), 6th Semester",
-    "submitted_by": ["[Student Name] (Roll No: [XX])"],
+    "submitted_by": [
+      "[Student Name] (Roll No: [XX])"
+    ],
     "submitted_to": "Department of Computer Application\n[College Name]",
     "supervisor": "[Supervisor Name]",
     "date": "August 2026"
@@ -30,7 +32,9 @@
     {
       "level": 1,
       "heading": "3. Objectives",
-      "body": ["The main objectives of this project are as follows:"],
+      "body": [
+        "The main objectives of this project are as follows:"
+      ],
       "bullets": [
         "To develop a web-based attendance management system that allows teachers to record and manage student attendance digitally.",
         "To generate automated attendance reports and statistics for administrators, teachers, and students in real time.",
@@ -96,7 +100,89 @@
       "body": [
         "The following flowchart shows the overall flow of the proposed system, from user login through attendance marking to report generation."
       ],
-      "placeholder": "Flowchart of the Proposed System"
+      "diagram": {
+        "type": "flowchart",
+        "caption": "Flowchart of the Proposed System",
+        "nodes": [
+          {
+            "id": "start",
+            "type": "start",
+            "label": "Start"
+          },
+          {
+            "id": "login",
+            "type": "io",
+            "label": "User Login"
+          },
+          {
+            "id": "valid",
+            "type": "decision",
+            "label": "Valid credentials?"
+          },
+          {
+            "id": "role",
+            "type": "process",
+            "label": "Load role dashboard"
+          },
+          {
+            "id": "mark",
+            "type": "process",
+            "label": "Mark / view attendance"
+          },
+          {
+            "id": "calc",
+            "type": "process",
+            "label": "Compute percentages and alerts"
+          },
+          {
+            "id": "report",
+            "type": "io",
+            "label": "Generate reports"
+          },
+          {
+            "id": "end",
+            "type": "end",
+            "label": "End"
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "login"
+          },
+          {
+            "from": "login",
+            "to": "valid"
+          },
+          {
+            "from": "valid",
+            "to": "role",
+            "label": "Yes"
+          },
+          {
+            "from": "valid",
+            "to": "login",
+            "label": "No",
+            "side": "right"
+          },
+          {
+            "from": "role",
+            "to": "mark"
+          },
+          {
+            "from": "mark",
+            "to": "calc"
+          },
+          {
+            "from": "calc",
+            "to": "report"
+          },
+          {
+            "from": "report",
+            "to": "end"
+          }
+        ]
+      }
     },
     {
       "level": 3,
@@ -118,7 +204,63 @@
       "body": [
         "The use-case diagram below shows the interactions of the administrator, teacher, and student actors with the system."
       ],
-      "placeholder": "Use-Case Diagram of the Proposed System"
+      "diagram": {
+        "type": "usecase",
+        "caption": "Use-Case Diagram of the Proposed System",
+        "system": "Smart Attendance Management System",
+        "actors": [
+          "Teacher",
+          "Administrator",
+          "Student"
+        ],
+        "usecases": [
+          "Login",
+          "Mark Attendance",
+          "Correct Attendance",
+          "View Attendance",
+          "Generate Reports",
+          "Manage Users and Classes",
+          "Receive Low-Attendance Alerts"
+        ],
+        "associations": [
+          [
+            "Teacher",
+            "Login"
+          ],
+          [
+            "Administrator",
+            "Login"
+          ],
+          [
+            "Student",
+            "Login"
+          ],
+          [
+            "Teacher",
+            "Mark Attendance"
+          ],
+          [
+            "Teacher",
+            "Correct Attendance"
+          ],
+          [
+            "Student",
+            "View Attendance"
+          ],
+          [
+            "Student",
+            "Receive Low-Attendance Alerts"
+          ],
+          [
+            "Administrator",
+            "Generate Reports"
+          ],
+          [
+            "Administrator",
+            "Manage Users and Classes"
+          ]
+        ]
+      }
     },
     {
       "level": 4,
@@ -126,7 +268,40 @@
       "body": [
         "The Level-0 data flow diagram below shows the proposed system as a single process together with its external entities and the data flows between them."
       ],
-      "placeholder": "DFD Level-0 of the Proposed System"
+      "diagram": {
+        "type": "dfd0",
+        "caption": "DFD Level-0 (Context Diagram) of the Proposed System",
+        "process": "0\nSmart Attendance Management System",
+        "entities": [
+          {
+            "name": "Teacher",
+            "inputs": [
+              "Attendance data"
+            ],
+            "outputs": [
+              "Class attendance status"
+            ]
+          },
+          {
+            "name": "Administrator",
+            "inputs": [
+              "User and class setup"
+            ],
+            "outputs": [
+              "Attendance reports"
+            ]
+          },
+          {
+            "name": "Student",
+            "inputs": [
+              "Report request"
+            ],
+            "outputs": [
+              "Attendance status and alerts"
+            ]
+          }
+        ]
+      }
     },
     {
       "level": 4,
@@ -134,7 +309,53 @@
       "body": [
         "The entity-relationship diagram below shows the principal entities of the system and the relationships among them."
       ],
-      "placeholder": "ER Diagram of the Proposed System"
+      "diagram": {
+        "type": "er",
+        "caption": "ER Diagram of the Proposed System",
+        "entities": [
+          {
+            "name": "Teacher",
+            "key": "teacher_id",
+            "attributes": [
+              "teacher_id",
+              "name",
+              "email"
+            ]
+          },
+          {
+            "name": "Class",
+            "key": "class_id",
+            "attributes": [
+              "class_id",
+              "subject",
+              "semester"
+            ]
+          },
+          {
+            "name": "Student",
+            "key": "student_id",
+            "attributes": [
+              "student_id",
+              "name",
+              "roll_no"
+            ]
+          }
+        ],
+        "relationships": [
+          {
+            "from": "Teacher",
+            "to": "Class",
+            "label": "takes",
+            "cardinality": "1:N"
+          },
+          {
+            "from": "Class",
+            "to": "Student",
+            "label": "has",
+            "cardinality": "M:N"
+          }
+        ]
+      }
     },
     {
       "level": 1,
@@ -142,17 +363,38 @@
       "body": [
         "The following Gantt chart shows the schedule of the project activities across the twelve weeks allocated to the project."
       ],
-      "gantt": {
+      "diagram": {
         "caption": "Gantt Chart of the Project",
         "unit": "Weeks",
         "periods": 12,
         "tasks": [
-          { "name": "Requirement Analysis", "start": 1, "end": 2 },
-          { "name": "System Design", "start": 2, "end": 4 },
-          { "name": "Implementation", "start": 4, "end": 9 },
-          { "name": "Testing", "start": 8, "end": 11 },
-          { "name": "Documentation", "start": 1, "end": 12 }
-        ]
+          {
+            "name": "Requirement Analysis",
+            "start": 1,
+            "end": 2
+          },
+          {
+            "name": "System Design",
+            "start": 2,
+            "end": 4
+          },
+          {
+            "name": "Implementation",
+            "start": 4,
+            "end": 9
+          },
+          {
+            "name": "Testing",
+            "start": 8,
+            "end": 11
+          },
+          {
+            "name": "Documentation",
+            "start": 1,
+            "end": 12
+          }
+        ],
+        "type": "gantt"
       }
     },
     {

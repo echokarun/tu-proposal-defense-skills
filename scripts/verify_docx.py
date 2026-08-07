@@ -211,15 +211,42 @@ def main(docx_path, content_path):
                     if "references" in h.lower()), -1)
     check(4, ref_pos == len(headings) - 1, "References must be the last section")
 
-    # Gantt chart rendered as a shaded table.
-    gantt_found = False
+    # Gantt chart: either a native shaded table or a rendered gantt diagram.
+    gantt_table = False
     for t in doc.tables:
         shaded = sum(1 for row in t.rows for cell in row.cells
                      for shd in cell._tc.iter(qn("w:shd"))
                      if shd.get(qn("w:fill")) in ("4472C4", "70AD47"))
         if len(t.columns) >= 4 and shaded >= 3:
-            gantt_found = True
-    check(4, gantt_found, "no native shaded Gantt table found")
+            gantt_table = True
+    gantt_diagram = any(
+        (sec.get("diagram", {}).get("type") == "gantt" or "gantt" in sec)
+        for sec in content["sections"]
+        if "gantt chart" in sec.get("heading", "").lower())
+    check(4, gantt_table or gantt_diagram,
+          "no Gantt chart found (neither shaded table nor gantt diagram)")
+
+    # Every diagram/image section must have produced a real picture in the doc.
+    n_expected_pics = sum(1 for sec in content["sections"]
+                          if sec.get("diagram") or sec.get("image"))
+    n_drawings = len(doc.element.body.findall(
+        ".//" + qn("w:drawing")))
+    check(4, n_drawings >= n_expected_pics,
+          f"document has {n_drawings} rendered image(s) but content declares "
+          f"{n_expected_pics} diagram/image section(s)")
+
+    # Placeholders are a last resort — forbidden while the diagram engine works.
+    try:
+        import matplotlib  # noqa: F401
+        engine = True
+    except ImportError:
+        engine = False
+    if engine:
+        for sec in content["sections"]:
+            check(4, not sec.get("placeholder"),
+                  f"placeholder used for {sec.get('placeholder')!r} although "
+                  f"the diagram engine (matplotlib) is available — use a "
+                  f"'diagram' spec instead")
 
     # Numbered references rendered.
     check(4, "[1]" in all_doc_text, "references not rendered with [n] numbering")

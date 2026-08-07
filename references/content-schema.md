@@ -31,18 +31,22 @@
       "level": 3,
       "heading": "a. Flowchart",
       "body": ["The figure below shows…"],
-      "image": { "path": "flowchart.png", "caption": "Flowchart of the Proposed System", "width_in": 5.5 }
-      // OR, when no diagram file exists:
-      // "placeholder": "Flowchart of the Proposed System"   → bordered frame + numbered caption
+      "diagram": { "type": "flowchart", "caption": "Flowchart of the Proposed System", "nodes": [...], "edges": [...] }
+      // "diagram" entries are rendered to clean 200-DPI PNGs (Times New Roman
+      // labels) by diagram_lib.py and inserted with a numbered caption.
+      // Alternatives: "image": {path, caption, width_in} for a pre-made file;
+      // "placeholder": "…" ONLY when matplotlib is unavailable (verifier
+      // rejects placeholders while the engine works).
     },
     {
       "level": 1,
       "heading": "5. Gantt Chart",
       "body": ["The following Gantt chart shows the project schedule:"],
-      "gantt": {
+      "diagram": {
+        "type": "gantt",
         "caption": "Gantt Chart of the Project",
-        "unit": "Weeks",                       // column header prefix
-        "periods": 12,                          // number of period columns (or a list of labels)
+        "unit": "Weeks",                        // x-axis label
+        "periods": 12,                           // number of periods (or a list of labels)
         "tasks": [
           { "name": "Requirement Analysis", "start": 1, "end": 2, "done_until": 2 },
           { "name": "System Design",        "start": 2, "end": 4, "done_until": 3 },
@@ -51,7 +55,9 @@
           { "name": "Documentation",        "start": 1, "end": 12 }
         ]
         // start/end are 1-based inclusive periods. done_until (optional; mid/final)
-        // shades cells ≤ that period green. Omit for proposal (all blue).
+        // renders the completed span green. Omit for proposal (all blue).
+        // (A legacy "gantt": {…} entry without "type" renders a shaded Word
+        // table instead — the image form above is preferred.)
       }
     },
     {
@@ -79,9 +85,51 @@
 }
 ```
 
+## Diagram specs (`"diagram"` entries, rendered by `diagram_lib.py`)
+
+All types take `"caption"` and optional `"width_in"` (default 5.7).
+
+```jsonc
+// type: "flowchart" — vertical flow; node types: start, end, process, decision, io
+{ "type": "flowchart", "caption": "…",
+  "nodes": [ {"id": "start", "type": "start", "label": "Start"},
+             {"id": "valid", "type": "decision", "label": "Valid credentials?"}, … ],
+  "edges": [ {"from": "start", "to": "valid"},
+             {"from": "valid", "to": "next", "label": "Yes"},
+             {"from": "valid", "to": "earlier", "label": "No", "side": "right"} ] }
+             // "side": "right" (or any edge pointing to an earlier node) routes
+             // an orthogonal loop-back on the right side. Omitting "edges"
+             // chains the nodes in listed order.
+
+// type: "usecase" — actors alternate left/right of the system boundary
+{ "type": "usecase", "system": "System Name",
+  "actors": ["Teacher", "Administrator", "Student"],
+  "usecases": ["Login", "Mark Attendance", …],
+  "associations": [["Teacher", "Login"], …] }
+
+// type: "dfd0" — context diagram: central process + up to 4 external entities
+{ "type": "dfd0", "process": "0\nSystem Name",
+  "entities": [ {"name": "Teacher", "inputs": ["Attendance data"],
+                 "outputs": ["Class attendance status"]}, … ] }
+                 // first input/output of each entity is drawn as a labeled arrow
+
+// type: "er" — Chen notation: entity rects, attribute ovals (key underlined),
+//              relationship diamonds with cardinality
+{ "type": "er",
+  "entities": [ {"name": "Teacher", "key": "teacher_id",
+                 "attributes": ["teacher_id", "name", "email"]}, … ],   // ≤6 attrs each
+  "relationships": [ {"from": "Teacher", "to": "Class", "label": "takes",
+                      "cardinality": "1:N"}, … ] }   // between adjacent entities
+
+// type: "gantt" — see the section example above
+```
+
+Keep diagrams modest: ≤8 flowchart nodes, ≤7 use cases, ≤4 DFD entities,
+≤4 ER entities with ≤6 attributes each — beyond that the auto-layout crowds.
+
 Notes
-- A section entry may combine `body` + `bullets` + `image`/`placeholder` +
-  `table`/`gantt`; render order is body → bullets → table/gantt → image.
+- A section entry may combine `body` + `bullets` + `diagram`/`image`/`placeholder` +
+  `table`/`gantt`; render order is body → bullets → table/gantt → diagram/image.
 - Figure and table numbers are assigned automatically in document order.
 - Headings with no content (pure containers like `4. Methodology` intro is
   recommended but `4.3 High Level Design of the System` may carry none) are fine.

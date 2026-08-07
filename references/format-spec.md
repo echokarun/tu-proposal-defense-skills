@@ -52,3 +52,22 @@ by `scripts/verify_docx.py`. This file is the single source of truth.
   Times New Roman.
 - **References**: numbered `[1] …` entries, 12 pt, 1.5 spacing (IEEE style).
 - **Page numbers**: footer, centered, Times New Roman 12 pt, suppressed on cover.
+
+## Diagrams (rendered images)
+- Flowchart, Use-Case, DFD Level-0, ER, and Gantt are rendered by
+  `scripts/diagram_lib.py` to 200-DPI PNGs: white background, black 1.3 pt
+  outlines, and **no chart artifacts** — no axes, ticks, gridlines, or borders
+  beyond the diagram's own shapes (the Gantt keeps only its week grid + legend).
+- Diagram label font: genuine Times New Roman when installed; otherwise
+  fontconfig's Times New Roman mapping (Liberation Serif — metrically and
+  visually identical in print). Installing `ttf-mscorefonts-installer` upgrades
+  all diagrams to genuine TNR automatically.
+- Gantt colors: planned `#4472C4` (blue), completed `#70AD47` (green).
+
+## PDF deliverable
+- Exported from the verified .docx by `scripts/export_pdf.py` (LibreOffice,
+  `EmbedStandardFonts=true`), then verified: A4 (595.3 × 841.9 pt), Times-family
+  fonts only and embedded, diagram images intact.
+- Canva-ready: text imports as editable text (mapped to Canva's Times New
+  Roman); each diagram imports as a discrete selectable image. The .pptx deck
+  likewise imports into Canva as editable slides.
