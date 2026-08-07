@@ -68,9 +68,18 @@ one confident closing section. No new information.
   on schedule.
 
 ## 8. References
-IEEE-numbered `[1] …` entries: books, papers, official docs of the technologies
-named in Technical Feasibility, and studied similar systems. 4–8 entries.
-Never cite anything the document doesn't actually rely on.
+**IEEE citation style** (TU standard), numbered `[1] …`: books, papers,
+official docs of the technologies named in Technical Feasibility, and studied
+similar systems. 4–8 entries. Never cite anything the document doesn't
+actually rely on. Write each entry in proper IEEE form (the builder adds the
+`[n]` prefix — do NOT include it in the JSON strings):
+
+- Book — `I. Sommerville, Software Engineering, 10th ed. Harlow: Pearson, 2016.`
+- Paper — `A. Sharma and B. Thapa, "Digital attendance systems in Nepalese
+  schools," Journal of Institute of Science and Technology, vol. 25, no. 2,
+  pp. 45–52, 2020.`
+- Web/docs — `Django Software Foundation, "Django documentation," 2026.
+  [Online]. Available: https://docs.djangoproject.com. [Accessed: Aug. 2026].`
 
 ---
 

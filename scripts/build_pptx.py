@@ -32,6 +32,13 @@ BODY_COLOR = RGBColor(0x20, 0x20, 0x20)
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 
+STAGE_LABELS = {
+    "proposal": "Project Proposal Defense",
+    "mid": "Mid-Term Defense",
+    "progress": "Mid-Term Progress Report",
+    "final": "Final Project Defense",
+}
+
 
 def style_frame(tf, size=BULLET_SIZE, color=BODY_COLOR, bold=False,
                 align=PP_ALIGN.LEFT):
@@ -63,7 +70,8 @@ def add_bullets(slide, bullets, top=1.5, left=0.8, width=None, size=BULLET_SIZE)
     for b in bullets:
         p = tf.paragraphs[0] if first else tf.add_paragraph()
         first = False
-        p.text = ("• " + b) if not b.startswith("•") else b
+        # IEEE reference entries ("[1] …") keep their number as the marker.
+        p.text = b if b.startswith(("•", "[")) else "• " + b
         p.space_after = Pt(10)
     style_frame(tf, size=size)
     return box
@@ -78,11 +86,14 @@ def add_image_slide(prs, title, path):
     add_title(slide, title)
     pic = slide.shapes.add_picture(path, Inches(1.5), Inches(1.5),
                                    height=Inches(5.2))
-    if pic.width > SLIDE_W - Inches(1):
-        pic.width = SLIDE_W - Inches(1)
-        pic.left = Inches(0.5)
-    else:
-        pic.left = Emu(int((SLIDE_W - pic.width) / 2))
+    max_w = SLIDE_W - Inches(1)
+    if pic.width > max_w:
+        # rescale both dimensions so the diagram keeps its aspect ratio
+        scale = max_w / pic.width
+        pic.width = Emu(int(pic.width * scale))
+        pic.height = Emu(int(pic.height * scale))
+        pic.top = Emu(int(Inches(1.5) + (Inches(5.2) - pic.height) / 2))
+    pic.left = Emu(int((SLIDE_W - pic.width) / 2))
     return slide
 
 
@@ -189,7 +200,9 @@ def derive_slides(content):
                        flags=re.I) or "System Design"
         diag, img, ph = s.get("diagram"), s.get("image"), s.get("placeholder")
         if diag and diag.get("type") == "gantt":
-            slides.append({"gantt": diag})
+            # same rendered figure as the report — imports into Canva as one
+            # movable image (a native table can shift on import)
+            slides.append({"title": "Gantt Chart", "diagram": diag})
         elif diag:
             slides.append({"title": title, "diagram": diag})
         elif img:
@@ -250,14 +263,17 @@ def build(content_path, out_path):
     # Title slide
     slide = blank_slide(prs)
     y = 1.1
+    stage_label = STAGE_LABELS.get(content.get("defense_type", "proposal"), "")
     for text, size, bold in [
             (cover.get("university", "TRIBHUVAN UNIVERSITY").upper(), Pt(22), True),
             (cover.get("college", ""), Pt(20), True),
-            (cover.get("report_label", ""), Pt(16), False),
+            (stage_label, Pt(16), False),
             (cover.get("title", "Project Title"), TITLE_SIZE, True),
             ("", Pt(8), False),
-            ("Presented by: " + ", ".join(cover.get("submitted_by", [])),
-             SUBTITLE_SIZE, False),
+            (("Presented by: " + ", ".join(cover["submitted_by"]))
+             if cover.get("submitted_by") else "", SUBTITLE_SIZE, False),
+            (("Supervisor: " + cover["supervisor"])
+             if cover.get("supervisor") else "", Pt(16), False),
             (cover.get("date", ""), Pt(16), False)]:
         if not text:
             y += 0.3

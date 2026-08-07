@@ -4,11 +4,13 @@ description: >
   Generate Tribhuvan University (TU) project defense documents — Proposal Defense,
   Mid-Term Defense, Mid-Term Progress Report, or Final Report — for any TU semester
   project (BCA / B.Sc.CSIT / BIM / BIT, 4th sem, 6th sem, etc.) as a verified A4
-  PDF (+ editable .docx source and optional .pptx presentation), with an
-  auto-generated TABLE OF CONTENTS and rendered diagrams. Use when the user asks
-  for a "proposal defense", "mid defense", "progress report", "final report",
-  "TU proposal", "defense presentation", or gives a topic/text/PDF and wants a
-  TU-format defense document.
+  PDF plus a matching .pptx defense deck derived from the same content (both
+  Canva-importable; the editable .docx source is also kept), with an
+  auto-generated TABLE OF CONTENTS, rendered diagrams, and IEEE-style
+  references — Times New Roman throughout, text and diagrams alike. Use when the
+  user asks for a "proposal defense", "mid defense", "progress report", "final
+  report", "TU proposal", "defense presentation", or gives a topic/text/PDF and
+  wants a TU-format defense document.
 ---
 
 # TU Defense Report Generator
@@ -71,7 +73,7 @@ actors, real entities/attributes/keys, real data flows, real schedule.
 `"placeholder"` entries are a last resort for when matplotlib is unavailable —
 the verifier rejects them while the engine works.
 
-### Step 4 — Generate (build + verify + PDF, one command)
+### Step 4 — Generate (build + verify + PDF + slides, one command)
 ```bash
 python3 <skill-dir>/scripts/generate.py content.json "<Project Title> - <Stage>"
 ```
@@ -79,38 +81,50 @@ python3 <skill-dir>/scripts/generate.py content.json "<Project Title> - <Stage>"
 real TOC page numbers → pass-2 build → `verify_docx.py` (4 passes: geometry,
 typography, spacing, structure/TOC/stage rules) → `export_pdf.py` (Pass 5:
 A4, embedded Times-family fonts, diagrams intact, **TOC page numbers verified
-against where every heading actually lands**). It produces
-`<name>.pdf` (the deliverable — present it / import into Canva) and
-`<name>.docx` (editable source). **All 5 passes must PASS**; if any fails, fix
-the content JSON — never ship an unverified file, never silence a check, and
-never hand-edit XML or use another docx/PDF path.
+against where every heading actually lands**) → `build_pptx.py` (defense deck
+derived from the SAME content JSON, so report and slides can never disagree) →
+`verify_pptx.py` (Pass 6: 16:9, all-Times-New-Roman, shapes inside slide
+bounds, stage rules, Canva-importable). It produces:
+- `<name>.pdf` — the report deliverable (present it / import into Canva)
+- `<name>.pptx` — the defense slides (present / import into Canva)
+- `<name>.docx` — editable source; only needed if the user wants to hand-edit
+  in Word — otherwise it can be ignored
+
+**All 6 passes must PASS**; if any fails, fix the content JSON — never ship an
+unverified file, never silence a check, and never hand-edit XML or use another
+docx/PDF/pptx path. (`--no-pptx` skips the deck only if the user explicitly
+doesn't want slides.)
 
 The document skeleton is built automatically: cover page (unnumbered) →
 TABLE OF CONTENTS (dotted leaders, page numbers, roman-numeral footer) →
 body (arabic page numbers restarting at 1), exactly like the TU reference
 reports. Canva-friendliness: text stays real text (Canva maps it to its own
-Times New Roman on import) and each diagram imports as a selectable, movable
-image. Deliver **both** files, PDF first.
+Times New Roman on import), each diagram imports as a selectable, movable
+image, and the Gantt slide reuses the same rendered chart image as the report
+(a native table could shift on Canva import). Deliver PDF and PPTX, PDF first.
 
-The individual scripts (`build_docx.py`, `verify_docx.py`, `export_pdf.py`)
-remain available for debugging a single stage of the pipeline.
+The individual scripts (`build_docx.py`, `verify_docx.py`, `export_pdf.py`,
+`build_pptx.py`, `verify_pptx.py`) remain available for debugging a single
+stage of the pipeline.
 
-### Step 5 — Presentation (when asked, or offer it)
+### Step 5 — Customizing the slides (optional)
+The deck is auto-derived (title with stage label + supervisor → intro →
+problem → objectives → methodology → feasibility → design diagrams → Gantt →
+outcome → conclusion/discoveries → references (IEEE `[n]`) → thank-you). To
+customize, add a `"slides"` array to the JSON (see schema) and re-run
+`generate.py` — customized decks are verified by Pass 6 all the same. To
+rebuild only the deck:
 ```bash
-python3 <skill-dir>/scripts/build_pptx.py content.json "<Project Title> - Defense Slides.pptx"
+python3 <skill-dir>/scripts/build_pptx.py content.json "<name>.pptx"
+python3 <skill-dir>/scripts/verify_pptx.py "<name>.pptx" content.json
 ```
-Auto-derives TU-appropriate slides (title → intro → problem → objectives →
-methodology → design → Gantt → outcome → conclusion/discoveries → references →
-thank-you) with Times New Roman throughout. To customize slides, add a `"slides"`
-array to the JSON (see schema). The .pptx also imports directly into Canva as
-fully editable slides — offer it when the user mentions Canva.
 
 ## Format contract (what the builder + verifier enforce)
 Full detail in `references/format-spec.md`. Summary:
 
 | Rule | Value |
 |---|---|
-| Deliverable | **PDF** (A4, embedded fonts, Canva-importable) + the .docx source |
+| Deliverables | **PDF** (A4, embedded fonts, Canva-importable) + **PPTX deck** (16:9, Canva-importable) — the .docx source only for hand-edits |
 | File type / page | .docx source, A4 (210 × 297 mm) |
 | Margins | left **1.5″**; top, bottom, right **1″** |
 | Font | Times New Roman — body, headings, tables, Gantt, captions, page numbers, cover. No exceptions. |
@@ -121,13 +135,16 @@ Full detail in `references/format-spec.md`. Summary:
 | Captions | Figures below the figure, Tables above the table, centered, 12 pt |
 | TABLE OF CONTENTS | auto-generated; dotted leaders + verified page numbers; roman footer |
 | Page numbers | footer, centered; cover unnumbered; TOC roman (i, ii); body arabic restarting at 1 |
+| References | IEEE style — `[1] A. Author, "Title," Publisher, Year.` — always the last section |
+| Slides (.pptx) | 16:9; Times New Roman only; diagrams (incl. Gantt) as rendered images; verified by Pass 6 |
 
 ## Hard rules
-- Never generate the docx by hand (raw XML, LibreOffice macros, md-to-docx
-  converters) — only `build_docx.py`, or formatting guarantees are lost.
+- Never generate the docx or pptx by hand (raw XML, LibreOffice macros,
+  md-to-docx converters, other pptx libraries) — only `build_docx.py` /
+  `build_pptx.py`, or formatting guarantees are lost.
 - Always generate through `generate.py` — it is the only path that resolves and
-  verifies TOC page numbers. Never present a failing file as done. The PDF (not
-  the docx) is what the user presents.
+  verifies TOC page numbers and verifies the deck. Never present a failing file
+  as done. The PDF and PPTX (not the docx) are what the user presents.
 - Diagrams must be real rendered `"diagram"` images specific to the project —
   placeholders only when matplotlib is genuinely unavailable.
 - `mid` must never contain a "Conclusion" heading; `proposal` ends with

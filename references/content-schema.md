@@ -82,7 +82,13 @@
     }
   ],
   "slides": [                         // OPTIONAL — build_pptx.py auto-derives if omitted
-    { "title": "Introduction", "bullets": ["…", "…"], "image": "flowchart.png" }
+    { "title": "Introduction", "bullets": ["…", "…"] },
+    { "title": "Use-Case Diagram", "diagram": { "type": "usecase", … } },  // rendered PNG
+    { "title": "Screens", "image": "screenshot.png" }
+    // Custom decks are still verified by Pass 6 (verify_pptx.py): stage rules,
+    // all-TNR, Thank-You slide, Objectives ≤ 3 bullets. Prefer "diagram" over
+    // native tables — images import into Canva without shifting; the
+    // auto-derived deck renders the Gantt as an image for the same reason.
   ]
 }
 ```

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""One-command pipeline: content JSON → verified TU defense PDF (+docx source).
+"""One-command pipeline: content JSON → verified TU defense PDF + PPTX deck
+(+ the .docx source, kept only for manual editing).
 
-Usage: python3 generate.py content.json "Output Name"
+Usage: python3 generate.py content.json "Output Name" [--no-pptx]
 
 Steps:
   1. Build pass-1 docx (TOC with blank page numbers — layout is identical).
@@ -11,8 +12,13 @@ Steps:
   4. verify_docx.py — 4 passes (geometry, typography, spacing, structure).
   5. export_pdf.py — final PDF + Pass 5 (A4, embedded Times, images, and
      TOC page-number accuracy).
+  6. build_pptx.py — defense deck derived from the SAME content JSON, so the
+     slides always match the report (skipped with --no-pptx).
+  7. verify_pptx.py — Pass 6 (16:9, all-TNR, in-bounds shapes, stage rules,
+     Canva-importable).
 
-Outputs: "<Output Name>.docx" and "<Output Name>.pdf".
+Outputs: "<Output Name>.pdf" (present / Canva), "<Output Name>.pptx"
+(defense slides / Canva) and "<Output Name>.docx" (editable source).
 Exits non-zero if any verification pass fails.
 """
 
@@ -66,44 +72,65 @@ def build_toc_map(content, pdf_path):
     return toc_map
 
 
-def main(content_path, out_base):
+def main(content_path, out_base, with_pptx=True):
     with open(content_path, encoding="utf-8") as f:
         content = json.load(f)
     out_docx = out_base + ".docx"
     out_pdf = out_base + ".pdf"
+    out_pptx = out_base + ".pptx"
     scripts = os.path.dirname(os.path.abspath(__file__))
+    total = 7 if with_pptx else 5
 
     if content.get("toc", True):
-        print("[1/5] pass-1 build (TOC layout, blank page numbers)")
+        print(f"[1/{total}] pass-1 build (TOC layout, blank page numbers)")
         build_docx.build(content_path, out_docx)
-        print("[2/5] pass-1 PDF → resolve TOC page numbers")
+        print(f"[2/{total}] pass-1 PDF → resolve TOC page numbers")
         tmp_pdf = export_pdf.export(out_docx)
         toc_map = build_toc_map(content, tmp_pdf)
         os.remove(tmp_pdf)
         map_path = out_base + ".tocmap.json"
         with open(map_path, "w", encoding="utf-8") as f:
             json.dump(toc_map, f, indent=1)
-        print("[3/5] pass-2 build (real TOC page numbers)")
+        print(f"[3/{total}] pass-2 build (real TOC page numbers)")
         build_docx.build(content_path, out_docx, map_path)
         os.remove(map_path)
     else:
-        print("[1-3/5] build (TOC disabled)")
+        print(f"[1-3/{total}] build (TOC disabled)")
         build_docx.build(content_path, out_docx)
 
-    print("[4/5] verify docx (4 passes)")
+    print(f"[4/{total}] verify docx (4 passes)")
     r = subprocess.run([sys.executable, os.path.join(scripts, "verify_docx.py"),
                         out_docx, content_path])
     if r.returncode != 0:
         sys.exit("docx verification failed — not exporting a PDF")
 
-    print("[5/5] export + verify PDF (Pass 5)")
+    print(f"[5/{total}] export + verify PDF (Pass 5)")
     produced = export_pdf.export(out_docx, out_pdf)
     export_pdf.verify(produced, content_path)
-    print(f"\nDeliverables:\n  {produced}   (present / import into Canva)\n"
-          f"  {out_docx}   (editable source)")
+
+    if with_pptx:
+        print(f"[6/{total}] build defense deck (same content JSON)")
+        r = subprocess.run([sys.executable,
+                            os.path.join(scripts, "build_pptx.py"),
+                            content_path, out_pptx])
+        if r.returncode != 0:
+            sys.exit("pptx build failed")
+        print(f"[7/{total}] verify pptx (Pass 6)")
+        r = subprocess.run([sys.executable,
+                            os.path.join(scripts, "verify_pptx.py"),
+                            out_pptx, content_path])
+        if r.returncode != 0:
+            sys.exit("pptx verification failed — fix the content JSON")
+
+    print(f"\nDeliverables:\n  {produced}   (report — present / import into Canva)")
+    if with_pptx:
+        print(f"  {out_pptx}   (defense slides — present / import into Canva)")
+    print(f"  {out_docx}   (editable source — only needed for manual edits)")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit('Usage: generate.py content.json "Output Name (no extension)"')
-    main(sys.argv[1], sys.argv[2])
+    args = [a for a in sys.argv[1:] if a != "--no-pptx"]
+    if len(args) != 2:
+        sys.exit('Usage: generate.py content.json "Output Name (no extension)"'
+                 " [--no-pptx]")
+    main(args[0], args[1], with_pptx="--no-pptx" not in sys.argv)

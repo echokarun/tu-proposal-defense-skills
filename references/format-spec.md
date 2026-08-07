@@ -84,5 +84,21 @@ This matches the TU reference reports exactly.
   `EmbedStandardFonts=true`), then verified: A4 (595.3 × 841.9 pt), Times-family
   fonts only and embedded, diagram images intact.
 - Canva-ready: text imports as editable text (mapped to Canva's Times New
-  Roman); each diagram imports as a discrete selectable image. The .pptx deck
-  likewise imports into Canva as editable slides.
+  Roman); each diagram imports as a discrete selectable image.
+
+## PPTX deck (Pass 6, enforced by `scripts/verify_pptx.py`)
+- Built only by `scripts/build_pptx.py` from the **same content JSON** as the
+  report — `generate.py` runs both, so slides and report cannot disagree.
+- 16:9 (13.333″ × 7.5″); **Times New Roman with an explicit size on every
+  run** — titles, bullets, tables, title-slide lines.
+- Title slide: university, college, stage label ("Project Proposal Defense",
+  "Mid-Term Defense", …), project title, presenters, supervisor, date.
+- Diagrams (flowchart, use-case, DFD, ER **and the Gantt**) appear as the same
+  rendered PNG figures as the report — images import into Canva as movable
+  objects, whereas native pptx tables can shift on import.
+- References slide keeps IEEE `[n]` numbering (no bullet glyphs).
+- Stage rules mirror the report: `mid` deck has Work Completed / Work
+  Remaining and **no Conclusion slide**; every other stage has a Conclusion
+  slide. Objectives slide ≤ 3 bullets. Closing Thank-You slide required.
+- Every shape must sit fully inside the slide bounds (off-slide shapes break
+  on Canva import).
