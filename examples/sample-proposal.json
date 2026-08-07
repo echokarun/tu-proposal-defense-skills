@@ -1,0 +1,184 @@
+{
+  "defense_type": "proposal",
+  "cover": {
+    "university": "TRIBHUVAN UNIVERSITY",
+    "college": "[College Name]",
+    "address": "[College Address]",
+    "title": "Smart Attendance Management System",
+    "fulfillment": "In partial fulfillment of the requirements for the degree of Bachelor of Computer Application (BCA), 6th Semester",
+    "submitted_by": ["[Student Name] (Roll No: [XX])"],
+    "submitted_to": "Department of Computer Application\n[College Name]",
+    "supervisor": "[Supervisor Name]",
+    "date": "August 2026"
+  },
+  "sections": [
+    {
+      "level": 1,
+      "heading": "1. Introduction",
+      "body": [
+        "Attendance management is a fundamental administrative activity in every academic institution. In most colleges of Nepal, student attendance is still recorded manually in paper registers, after which the records are compiled at the end of each month for reporting. The Smart Attendance Management System is a web-based application that digitizes this entire workflow, allowing teachers to record attendance in seconds and enabling administrators and parents to view accurate, up-to-date attendance information at any time.",
+        "The proposed system provides role-based access for administrators, teachers, and students. Teachers mark attendance from any device, the system computes attendance percentages automatically, and configurable alerts notify concerned parties when a student's attendance falls below the institutional threshold. This document presents the problem the system addresses, its objectives, the methodology adopted for its development, the high level design, the project schedule, and the expected outcome of the project."
+      ]
+    },
+    {
+      "level": 1,
+      "heading": "2. Problem Statement",
+      "body": [
+        "The existing manual attendance process suffers from several persistent problems. Recording attendance by calling names consumes five to ten minutes of every lecture, and the paper registers in which the records are kept are prone to damage, loss, and unauthorized alteration. Compiling monthly attendance reports requires hours of repetitive clerical effort, during which transcription errors are common. Students and parents have no way to view attendance status until reports are published, by which time attendance shortfalls are often impossible to recover. Although some institutions have adopted spreadsheet-based tracking, spreadsheets remain disconnected from the classroom, offer no access control, and still require manual aggregation. A centralized, reliable, and immediately accessible attendance system is therefore needed."
+      ]
+    },
+    {
+      "level": 1,
+      "heading": "3. Objectives",
+      "body": ["The main objectives of this project are as follows:"],
+      "bullets": [
+        "To develop a web-based attendance management system that allows teachers to record and manage student attendance digitally.",
+        "To generate automated attendance reports and statistics for administrators, teachers, and students in real time.",
+        "To provide timely low-attendance alerts so that corrective action can be taken before eligibility thresholds are breached."
+      ]
+    },
+    {
+      "level": 1,
+      "heading": "4. Methodology",
+      "body": [
+        "The project will be developed using the Iterative model of the software development life cycle. In the iterative model, the system is developed through repeated cycles, each of which produces a working version of the software that is reviewed and refined in the next cycle. This model suits the project because feedback from teachers and administrators after each iteration is expected to reshape the reporting and alerting requirements, and because a usable core (attendance recording) can be produced early while advanced features are added in later iterations. Each iteration will pass through requirement refinement, design, implementation, and testing phases."
+      ]
+    },
+    {
+      "level": 2,
+      "heading": "4.1 Requirement Identification",
+      "body": [
+        "Requirements for the proposed system were identified by studying the current attendance practice and consulting its stakeholders, as described below."
+      ]
+    },
+    {
+      "level": 3,
+      "heading": "a. Study of Existing System",
+      "body": [
+        "In the existing system, each teacher maintains a paper attendance register per subject. Attendance is taken verbally at the start of class and marked with ticks and crosses. At the end of the month, an administrative assistant collects all registers and manually computes per-student totals in a summary sheet. The study revealed three principal weaknesses: significant class time is lost during roll calls, the aggregation process is slow and error-prone, and neither students nor parents can access attendance information on demand. These weaknesses define the improvement targets of the proposed system."
+      ]
+    },
+    {
+      "level": 3,
+      "heading": "b. Requirement Collection",
+      "body": [
+        "Requirements were collected through direct observation of classroom attendance sessions, informal interviews with teachers and administrative staff, and study of similar attendance systems available online. From these activities, the key functional requirements gathered are: secure role-based login for administrators, teachers, and students; class-wise digital attendance marking; automatic calculation of attendance percentages; report generation by class, subject, and date range; and notification of students whose attendance falls below the configured threshold."
+      ]
+    },
+    {
+      "level": 2,
+      "heading": "4.2 Feasibility Study",
+      "body": [
+        "A feasibility study was carried out to confirm that the proposed system can realistically be developed and adopted within the project constraints."
+      ]
+    },
+    {
+      "level": 3,
+      "heading": "a. Technical Feasibility",
+      "body": [
+        "The system will be built with widely available open-source technologies: React for the front end, Node.js with Express for the back end, and MySQL for data storage, hosted on a commodity Linux server. The development team has working knowledge of all of these technologies from coursework, and abundant documentation and community support exist for each. No specialized hardware is required, since the system runs in any modern web browser. The project is therefore technically feasible."
+      ]
+    },
+    {
+      "level": 3,
+      "heading": "b. Operational Feasibility",
+      "body": [
+        "The intended users already use smartphones and computers daily, and the system's interface is designed to make marking attendance faster than the manual roll call it replaces, which gives teachers a direct incentive to adopt it. Administrators obtain monthly reports without any clerical effort, and students gain visibility they currently lack. Because the system fits naturally into the existing academic workflow and reduces effort for every stakeholder, it is operationally feasible."
+      ]
+    },
+    {
+      "level": 2,
+      "heading": "4.3 High Level Design of the System"
+    },
+    {
+      "level": 3,
+      "heading": "a. Flowchart",
+      "body": [
+        "The following flowchart shows the overall flow of the proposed system, from user login through attendance marking to report generation."
+      ],
+      "placeholder": "Flowchart of the Proposed System"
+    },
+    {
+      "level": 3,
+      "heading": "b. Methodology of the System",
+      "body": [
+        "The system follows a three-tier architecture. The presentation tier is a responsive web interface through which users interact according to their roles. The application tier validates every request, enforces role-based authorization, applies attendance business rules such as percentage calculation and threshold checking, and exposes its functionality through a REST API. The data tier stores users, classes, subjects, enrollment, and attendance records in a relational database. When a teacher submits attendance, the application tier validates the session, persists one record per student, recomputes affected attendance statistics, and triggers alerts for any student who has crossed the low-attendance threshold."
+      ]
+    },
+    {
+      "level": 3,
+      "heading": "c. Working Mechanism of Proposed System",
+      "body": [
+        "The working mechanism of the proposed system is illustrated by the following diagrams."
+      ]
+    },
+    {
+      "level": 4,
+      "heading": "1. Use-Case Diagram",
+      "body": [
+        "The use-case diagram below shows the interactions of the administrator, teacher, and student actors with the system."
+      ],
+      "placeholder": "Use-Case Diagram of the Proposed System"
+    },
+    {
+      "level": 4,
+      "heading": "2. DFD Diagram Level-0",
+      "body": [
+        "The Level-0 data flow diagram below shows the proposed system as a single process together with its external entities and the data flows between them."
+      ],
+      "placeholder": "DFD Level-0 of the Proposed System"
+    },
+    {
+      "level": 4,
+      "heading": "3. ER Diagram",
+      "body": [
+        "The entity-relationship diagram below shows the principal entities of the system and the relationships among them."
+      ],
+      "placeholder": "ER Diagram of the Proposed System"
+    },
+    {
+      "level": 1,
+      "heading": "5. Gantt Chart",
+      "body": [
+        "The following Gantt chart shows the schedule of the project activities across the twelve weeks allocated to the project."
+      ],
+      "gantt": {
+        "caption": "Gantt Chart of the Project",
+        "unit": "Weeks",
+        "periods": 12,
+        "tasks": [
+          { "name": "Requirement Analysis", "start": 1, "end": 2 },
+          { "name": "System Design", "start": 2, "end": 4 },
+          { "name": "Implementation", "start": 4, "end": 9 },
+          { "name": "Testing", "start": 8, "end": 11 },
+          { "name": "Documentation", "start": 1, "end": 12 }
+        ]
+      }
+    },
+    {
+      "level": 1,
+      "heading": "6. Expected Outcome",
+      "body": [
+        "On completion of the project, a fully functional web-based attendance management system will be available. Teachers will be able to record class attendance digitally in a fraction of the time the manual process requires, administrators will obtain accurate class-wise and student-wise reports on demand, and students will be able to monitor their own attendance status at any time. The system will automatically identify and notify students whose attendance falls below the institutional threshold, fulfilling all three stated objectives."
+      ]
+    },
+    {
+      "level": 1,
+      "heading": "7. Conclusion",
+      "body": [
+        "This proposal has presented the Smart Attendance Management System, a web-based application that replaces slow and error-prone manual attendance registers with a centralized digital workflow. The problems of the existing manual process were analyzed, three concrete objectives were defined, and the iterative methodology, feasibility, high level design, and schedule of the project were described. The feasibility study confirms that the system can be built with the available technology and will be readily adopted by its users. Successful completion of this project will deliver a practical system of immediate value to the institution while giving the development team end-to-end experience of the software development life cycle."
+      ]
+    },
+    {
+      "level": 1,
+      "heading": "8. References",
+      "references": [
+        "I. Sommerville, Software Engineering, 10th ed. Harlow, England: Pearson Education, 2016.",
+        "R. S. Pressman and B. R. Maxim, Software Engineering: A Practitioner's Approach, 9th ed. New York: McGraw-Hill Education, 2020.",
+        "A. Silberschatz, H. F. Korth, and S. Sudarshan, Database System Concepts, 7th ed. New York: McGraw-Hill Education, 2019.",
+        "Mozilla Developer Network, \"Web technology for developers,\" MDN Web Docs. [Online]. Available: https://developer.mozilla.org/. [Accessed: Aug. 2026].",
+        "Node.js Foundation, \"Node.js documentation,\" Node.js. [Online]. Available: https://nodejs.org/docs/. [Accessed: Aug. 2026]."
+      ]
+    }
+  ]
+}
