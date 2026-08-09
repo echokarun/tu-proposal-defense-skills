@@ -197,25 +197,41 @@ def draw_flowchart(spec, path):
             _parallelogram(ax, cx, cy, 2.4, 0.55, label, size=9.5)
         else:
             _rect(ax, cx, cy, 2.5, 0.6, label, size=9.5)
+    # half-height and half-width of each shape, measured at its centre line
     half = {"start": 0.26, "end": 0.26, "decision": 0.48, "io": 0.28,
             "process": 0.3}
+    halfw = {"start": 0.85, "end": 0.85, "decision": 1.25, "io": 1.2,
+             "process": 1.25}
     kind_of = {nd["id"]: nd.get("type", "process") for nd in nodes}
+    row_of = {nd["id"]: i for i, nd in enumerate(nodes)}
     if edges is None:
         edges = [{"from": nodes[i]["id"], "to": nodes[i + 1]["id"]}
                  for i in range(n - 1)]
+
+    def _channel(e, xc, sign):
+        """Orthogonal detour down a side channel: out of the source's side
+        vertex, along the channel, back into the target's side vertex."""
+        (x1, y1), (x2, y2) = pos[e["from"]], pos[e["to"]]
+        w1, w2 = halfw[kind_of[e["from"]]], halfw[kind_of[e["to"]]]
+        _line(ax, (x1 + sign * w1, y1), (xc, y1))
+        _line(ax, (xc, y1), (xc, y2))
+        _arrow(ax, (xc, y2), (x2 + sign * w2, y2), label=None)
+        if e.get("label"):
+            _text(ax, xc + sign * 0.12, (y1 + y2) / 2, e["label"], size=8.5,
+                  ha="left" if sign > 0 else "right")
+
     for e in edges:
         (x1, y1), (x2, y2) = pos[e["from"]], pos[e["to"]]
         h1, h2 = half[kind_of[e["from"]]], half[kind_of[e["to"]]]
         side = e.get("side")
-        if side == "right" or (y2 > y1 and not side):  # loop back
-            xr = cx + 1.9
-            w1 = 1.25 if kind_of[e["from"]] == "decision" else 1.25
-            _line(ax, (x1 + w1, y1), (xr, y1))
-            _line(ax, (xr, y1), (xr, y2))
-            _arrow(ax, (xr, y2), (x2 + 1.27, y2), label=None)
-            if e.get("label"):
-                _text(ax, xr + 0.12, (y1 + y2) / 2, e["label"], size=8.5,
-                      ha="left")
+        rows = row_of[e["to"]] - row_of[e["from"]]
+        if side == "right" or (rows <= 0 and not side):  # loop back
+            _channel(e, cx + 1.9, +1)
+        elif side == "left" or rows > 1:
+            # forward edge that skips rows — a straight arrow would cut
+            # through every node stacked between them (and drop its label
+            # inside one), so detour down the left channel
+            _channel(e, cx - 1.9, -1)
         else:
             _arrow(ax, (x1, y1 - h1), (x2, y2 + h2), label=e.get("label"),
                    label_off=(0.35, 0))
