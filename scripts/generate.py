@@ -1,29 +1,36 @@
 #!/usr/bin/env python3
-"""One-command pipeline: content JSON → verified TU defense PDF + PPTX deck
-(+ the .docx source, kept only for manual editing).
+"""One command pipeline: content JSON to a verified TU defense PDF and deck
+(plus the .docx source, kept only for manual editing).
 
 Usage: python3 generate.py content.json "Output Name" [--no-pptx]
 
-Steps:
-  1. Build pass-1 docx (TOC with blank page numbers — layout is identical).
-  2. Convert to a temporary PDF; locate every heading's physical page and
-     derive its displayed body page number (body restarts at arabic 1).
+Steps, and the pass each one runs:
+  0. check_content.py, Pass 0. Prose (the dash ban), structure, SDLC model
+     consistency, Gantt shape, slide readability. Runs first because a
+     rejected dash costs one second here and ninety after a full build.
+  1. Build the pass 1 docx (TOC page numbers blank, layout identical).
+  2. Convert to a temporary PDF, locate every heading's physical page, and
+     derive its displayed body page number (the body restarts at arabic 1).
   3. Rebuild the docx with the real TOC page numbers.
-  4. verify_docx.py — 4 passes (geometry, typography, spacing, structure).
-  5. export_pdf.py — final PDF + Pass 5 (A4, embedded Times, images, and
-     TOC page-number accuracy).
-  6. build_pptx.py — defense deck derived from the SAME content JSON, so the
-     slides always match the report (skipped with --no-pptx).
-  7. verify_pptx.py — Pass 6 (16:9, all-TNR, in-bounds shapes, stage rules,
-     Canva-importable).
+  4. verify_docx.py, Passes 1 to 5. Geometry, typography, spacing and
+     alignment, structure and model rules, prose.
+  5. export_pdf.py, Pass 6. Final PDF: A4, embedded Times fonts, diagrams
+     intact, TOC page numbers checked against where headings actually land.
+  6. build_pptx.py. The defense deck, planned from the SAME content JSON, so
+     the slides present the report rather than paraphrasing it (skipped with
+     --no-pptx).
+  7. verify_pptx.py, Pass 7. 16:9, all Times New Roman, shapes in bounds,
+     stage rules, coverage of every chapter and figure, readable bullets,
+     no dashes.
 
-Outputs: "<Output Name>.pdf" (present / Canva), "<Output Name>.pptx"
-(defense slides / Canva) and "<Output Name>.docx" (editable source).
-Exits non-zero if any verification pass fails.
+Outputs: "<Output Name>.pdf" (present, or import into Canva),
+"<Output Name>.pptx" (defense slides) and "<Output Name>.docx" (editable
+source). Exits non-zero if any pass fails.
 """
 
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -54,8 +61,13 @@ def build_toc_map(content, pdf_path):
     first_heading = headings[0]
     body_start = None
     for i, text in enumerate(pages):
-        if first_heading in text and "TABLE OF CONTENTS" not in text \
-                and i > 0:
+        if i == 0:
+            continue
+        # front matter is the cover plus every page carrying dotted leaders,
+        # which is one page for a defense report and two for a chapter report
+        if "TABLE OF CONTENTS" in text or re.search(r"\.{4,}\s*\d+", text):
+            continue
+        if first_heading in text:
             body_start = i  # 0-based physical index of body page 1
             break
     if body_start is None:
@@ -79,53 +91,61 @@ def main(content_path, out_base, with_pptx=True):
     out_pdf = out_base + ".pdf"
     out_pptx = out_base + ".pptx"
     scripts = os.path.dirname(os.path.abspath(__file__))
-    total = 7 if with_pptx else 5
+    total = 8 if with_pptx else 6
+
+    print(f"[1/{total}] check content (Pass 0)", flush=True)
+    r = subprocess.run([sys.executable,
+                        os.path.join(scripts, "check_content.py"),
+                        content_path])
+    if r.returncode != 0:
+        sys.exit("content check failed, nothing built. Fix content.json.")
 
     if content.get("toc", True):
-        print(f"[1/{total}] pass-1 build (TOC layout, blank page numbers)")
+        print(f"[2/{total}] pass-1 build (TOC layout, blank page numbers)", flush=True)
         build_docx.build(content_path, out_docx)
-        print(f"[2/{total}] pass-1 PDF → resolve TOC page numbers")
+        print(f"[3/{total}] pass-1 PDF, resolve TOC page numbers", flush=True)
         tmp_pdf = export_pdf.export(out_docx)
         toc_map = build_toc_map(content, tmp_pdf)
         os.remove(tmp_pdf)
         map_path = out_base + ".tocmap.json"
         with open(map_path, "w", encoding="utf-8") as f:
             json.dump(toc_map, f, indent=1)
-        print(f"[3/{total}] pass-2 build (real TOC page numbers)")
+        print(f"[4/{total}] pass-2 build (real TOC page numbers)", flush=True)
         build_docx.build(content_path, out_docx, map_path)
         os.remove(map_path)
     else:
-        print(f"[1-3/{total}] build (TOC disabled)")
+        print(f"[2-4/{total}] build (TOC disabled)", flush=True)
         build_docx.build(content_path, out_docx)
 
-    print(f"[4/{total}] verify docx (4 passes)")
+    print(f"[5/{total}] verify docx (Passes 1 to 5)", flush=True)
     r = subprocess.run([sys.executable, os.path.join(scripts, "verify_docx.py"),
                         out_docx, content_path])
     if r.returncode != 0:
-        sys.exit("docx verification failed — not exporting a PDF")
+        sys.exit("docx verification failed, not exporting a PDF")
 
-    print(f"[5/{total}] export + verify PDF (Pass 5)")
+    print(f"[6/{total}] export and verify PDF (Pass 6)", flush=True)
     produced = export_pdf.export(out_docx, out_pdf)
     export_pdf.verify(produced, content_path)
 
     if with_pptx:
-        print(f"[6/{total}] build defense deck (same content JSON)")
+        print(f"[7/{total}] build defense deck (plans from the report)", flush=True)
         r = subprocess.run([sys.executable,
                             os.path.join(scripts, "build_pptx.py"),
                             content_path, out_pptx])
         if r.returncode != 0:
             sys.exit("pptx build failed")
-        print(f"[7/{total}] verify pptx (Pass 6)")
+        print(f"[8/{total}] verify pptx (Pass 7)", flush=True)
         r = subprocess.run([sys.executable,
                             os.path.join(scripts, "verify_pptx.py"),
                             out_pptx, content_path])
         if r.returncode != 0:
-            sys.exit("pptx verification failed — fix the content JSON")
+            sys.exit("pptx verification failed, fix the content JSON")
 
-    print(f"\nDeliverables:\n  {produced}   (report — present / import into Canva)")
+    print(f"\nDeliverables:\n  {produced}   (report, present or import into "
+          f"Canva)")
     if with_pptx:
-        print(f"  {out_pptx}   (defense slides — present / import into Canva)")
-    print(f"  {out_docx}   (editable source — only needed for manual edits)")
+        print(f"  {out_pptx}   (defense slides, present or import into Canva)")
+    print(f"  {out_docx}   (editable source, only needed for manual edits)")
 
 
 if __name__ == "__main__":

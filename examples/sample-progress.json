@@ -1,590 +1,652 @@
 {
-  "defense_type": "progress",
-  "cover": {
-    "university": "Tribhuvan University",
-    "faculty": "Faculty of Humanities & Social Science",
-    "title": "Smart Attendance Management System",
-    "subtitle": "System Analysis, System Design & Implementation Progress",
-    "fulfillment": "In Partial Fulfillment of the requirement for the Bachelor in Computer Application (BCA)",
-    "submitted_by": [
-      "[Student Name] (Roll No: [XX])"
-    ],
-    "submitted_to": "Department of Computer Application\n[College Name]\n[College Address]",
-    "supervisor": "[Supervisor Name]",
-    "date": "2026"
+ "defense_type": "progress",
+ "cover": {
+  "university": "Tribhuvan University",
+  "faculty": "Faculty of Humanities & Social Science",
+  "title": "Smart Attendance Management System",
+  "subtitle": "System Analysis, System Design & Implementation Progress",
+  "fulfillment": "In Partial Fulfillment of the requirement for the Bachelor in Computer Application (BCA)",
+  "submitted_by": [
+   "[Student Name] (Roll No: [XX])"
+  ],
+  "submitted_to": "Department of Computer Application\n[College Name]\n[College Address]",
+  "supervisor": "[Supervisor Name]",
+  "date": "2026"
+ },
+ "sections": [
+  {
+   "level": 1,
+   "heading": "Chapter 1: Introduction",
+   "body": []
   },
-  "sections": [
-    {
-      "level": 1,
-      "heading": "Chapter 1: Introduction"
-    },
-    {
-      "level": 2,
-      "heading": "1.1 Introduction",
-      "body": [
-        "The Smart Attendance Management System is a web-based application that digitizes the recording, aggregation, and reporting of student attendance in academic institutions. The system was developed over one semester and replaces paper attendance registers with a centralized platform providing role-based access for administrators, teachers, and students.",
-        "This report documents the completed project: the problem it addresses, the analysis and design of the system, its implementation and testing, and the conclusions and recommendations drawn from the work."
+  {
+   "level": 2,
+   "heading": "1.1 Introduction",
+   "body": [
+    "The Smart Attendance Management System is a web-based application that digitizes the recording, aggregation, and reporting of student attendance in academic institutions. The system was developed over one semester and replaces paper attendance registers with a centralized platform providing role-based access for administrators, teachers, and students.",
+    "This report documents the completed project: the problem it addresses, the analysis and design of the system, its implementation and testing, and the conclusions and recommendations drawn from the work."
+   ]
+  },
+  {
+   "level": 2,
+   "heading": "1.2 Problem Statement",
+   "body": [
+    "In the manual process, attendance is recorded by roll call in paper registers and compiled into monthly summaries by hand. This consumes five to ten minutes of every lecture, produces frequent transcription errors during aggregation, exposes records to loss and alteration, and leaves students and parents with no timely visibility of attendance status. A centralized, reliable, and immediately accessible system was required to remove these deficiencies."
+   ]
+  },
+  {
+   "level": 2,
+   "heading": "1.3 Objectives",
+   "body": [
+    "The objectives of this project were as follows:"
+   ],
+   "bullets": [
+    "To develop a web-based attendance management system that allows teachers to record and manage student attendance digitally.",
+    "To generate automated attendance reports and statistics for administrators, teachers, and students in real time.",
+    "To provide timely low-attendance alerts so that corrective action can be taken before eligibility thresholds are breached."
+   ],
+   "slide_points": [
+    "To develop a web based attendance management system for teachers and administrators.",
+    "To generate automated attendance reports and statistics for each class and student.",
+    "To alert students and staff early when attendance falls below the required threshold."
+   ]
+  },
+  {
+   "level": 2,
+   "heading": "1.4 Scope and Limitation",
+   "body": [
+    "The delivered system covers secure role-based authentication, class-wise digital attendance marking, an approval-based attendance correction workflow, automatic percentage computation, report generation by class, subject, and date range, and configurable low-attendance alerts. The system is limited to attendance management: it does not cover examination records, fee management, or timetabling, and biometric capture is out of scope. The alert channel is in-application notification; SMS and email delivery are proposed as future work."
+   ]
+  },
+  {
+   "level": 2,
+   "heading": "1.5 Report Organization",
+   "body": [
+    "Chapter 1 introduces the project, its problem statement, objectives, and scope. Chapter 2 presents the background study and literature review. Chapter 3 covers system analysis and design, including data and process modeling. Chapter 4 describes the implementation and testing of the system. Chapter 5 states the lessons learnt, the conclusion, and future recommendations, followed by the references."
+   ]
+  },
+  {
+   "level": 1,
+   "heading": "Chapter 2: Background Study and Literature Review",
+   "body": []
+  },
+  {
+   "level": 2,
+   "heading": "2.1 Background Study",
+   "body": [
+    "Attendance tracking in most Nepali colleges remains a manual, register-based activity whose records feed eligibility decisions for examinations. The background study examined the institution's existing workflow, verbal roll calls, per-subject registers, and month-end clerical aggregation, and identified class-time loss, aggregation error, and lack of on-demand visibility as its defining weaknesses. Existing digital alternatives observed during the study, such as spreadsheet tracking, remove none of these weaknesses because they stay disconnected from the classroom and offer no access control."
+   ]
+  },
+  {
+   "level": 2,
+   "heading": "2.2 Literature Review",
+   "body": [
+    "Sommerville [1] characterizes the iterative development model as appropriate for systems whose requirements are refined through user feedback; this guided the choice of methodology, under which the core attendance workflow was delivered early and reporting and alerting were refined in later iterations. Pressman and Maxim [2] emphasize requirement validation with stakeholders, which was applied through teacher interviews after each iteration. Silberschatz et al. [3] informed the relational design of the attendance schema, in particular the unique constraint strategy used to guarantee one attendance record per student per class per day. Documentation of React, Node.js, and MySQL [4], [5] confirmed the maturity of the selected stack."
+   ]
+  },
+  {
+   "level": 1,
+   "heading": "Chapter 3: System Analysis and Design",
+   "body": []
+  },
+  {
+   "level": 2,
+   "heading": "3.1 System Analysis",
+   "body": []
+  },
+  {
+   "level": 3,
+   "heading": "3.1.1 Software Development Model",
+   "body": [
+    "The proposed system is developed under the Incremental Development Model. The work is cut into four increments, and each increment runs its own complete lifecycle of requirements, design, implementation, and testing before it is accepted. This is what separates the plan from a single pass of analysis, coding, and testing across the whole project: each increment ends in software that runs. At the close of Increment 1 a teacher can log in, and at the close of Increment 3 that same teacher can mark a class present.",
+    "The increments are ordered by dependency rather than by convenience. Accounts come first because attendance has to be recorded against a known teacher, class and student records come second because a attendance row has to reference a student, and reporting comes last because it has nothing to report until marking exists. Each increment therefore begins against a finished and tested foundation.",
+    "The Incremental model was preferred over the Iterative model because the scope of the system was understood and fixed before development began. An iterative model earns its extra cycles when user feedback is expected to reshape the core requirements between passes, and no such reshaping is expected here. The figure below shows the model as it applies to this project."
+   ],
+   "slide_points": [
+    "Incremental Development Model: four increments, each one a full lifecycle.",
+    "Requirements, design, implementation and testing repeat inside every increment.",
+    "Every increment ends in software that runs, not in a document.",
+    "Ordered by dependency: accounts, then records, then marking, then reports.",
+    "Incremental over Iterative because the scope was fixed before development began."
+   ],
+   "diagram": {
+    "type": "model",
+    "model": "incremental",
+    "caption": "Incremental Development Model as Applied to the Proposed System",
+    "phases": [
+     "Requirements",
+     "Design",
+     "Implementation",
+     "Testing"
+    ],
+    "increments": [
+     {
+      "name": "Increment 1: Accounts and Roles",
+      "delivers": "Login for teacher and admin"
+     },
+     {
+      "name": "Increment 2: Class and Student Records",
+      "delivers": "Classes, students, enrolment"
+     },
+     {
+      "name": "Increment 3: Attendance Marking",
+      "delivers": "Daily marking and edit"
+     },
+     {
+      "name": "Increment 4: Reports and Alerts",
+      "delivers": "Reports and low attendance alerts"
+     }
+    ]
+   }
+  },
+  {
+   "level": 3,
+   "heading": "3.1.2 Requirement Analysis",
+   "body": [
+    "Functional requirements were gathered through observation of attendance sessions, interviews with teachers and administrative staff, and study of comparable systems. The system must provide secure role-based login; class-wise attendance marking; an approval-based correction workflow; automatic percentage computation; report generation by class, subject, and date range; and low-attendance alerts. Non-functional requirements include marking a full class in under one minute, responsive operation on mobile devices, and restriction of every record to authorized roles. The use-case diagram below summarizes the actors and their interactions."
+   ],
+   "diagram": {
+    "type": "usecase",
+    "caption": "Use-Case Diagram of the Proposed System",
+    "system": "Smart Attendance Management System",
+    "actors": [
+     "Teacher",
+     "Administrator",
+     "Student"
+    ],
+    "usecases": [
+     "Login",
+     "Mark Attendance",
+     "Correct Attendance",
+     "View Attendance",
+     "Generate Reports",
+     "Manage Users and Classes",
+     "Receive Low-Attendance Alerts"
+    ],
+    "associations": [
+     [
+      "Teacher",
+      "Login"
+     ],
+     [
+      "Administrator",
+      "Login"
+     ],
+     [
+      "Student",
+      "Login"
+     ],
+     [
+      "Teacher",
+      "Mark Attendance"
+     ],
+     [
+      "Teacher",
+      "Correct Attendance"
+     ],
+     [
+      "Student",
+      "View Attendance"
+     ],
+     [
+      "Student",
+      "Receive Low-Attendance Alerts"
+     ],
+     [
+      "Administrator",
+      "Generate Reports"
+     ],
+     [
+      "Administrator",
+      "Manage Users and Classes"
+     ]
+    ]
+   }
+  },
+  {
+   "level": 3,
+   "heading": "3.1.3 Feasibility Analysis",
+   "body": [
+    "Technical feasibility: the system was built with React, Node.js with Express, and MySQL on a commodity Linux server, technologies the team already knew, with no specialized hardware required. The completed implementation confirms the assessment made at proposal stage.",
+    "Operational feasibility: pilot use showed marking attendance digitally is faster than the manual roll call it replaces, administrators obtain reports without clerical effort, and students gain visibility they previously lacked. Adoption required no change to the academic workflow, confirming operational feasibility."
+   ]
+  },
+  {
+   "level": 3,
+   "heading": "3.1.4 Data Modeling (ER-Diagram)",
+   "body": [
+    "The entity-relationship diagram below defines the data structure of the system, identifying the core entities, their attributes, and the relationships between them."
+   ],
+   "diagram": {
+    "type": "er",
+    "caption": "ER Diagram of the Proposed System",
+    "entities": [
+     {
+      "name": "Teacher",
+      "key": "teacher_id",
+      "attributes": [
+       "teacher_id",
+       "name",
+       "email"
       ]
-    },
-    {
-      "level": 2,
-      "heading": "1.2 Problem Statement",
-      "body": [
-        "In the manual process, attendance is recorded by roll call in paper registers and compiled into monthly summaries by hand. This consumes five to ten minutes of every lecture, produces frequent transcription errors during aggregation, exposes records to loss and alteration, and leaves students and parents with no timely visibility of attendance status. A centralized, reliable, and immediately accessible system was required to remove these deficiencies."
+     },
+     {
+      "name": "Class",
+      "key": "class_id",
+      "attributes": [
+       "class_id",
+       "subject",
+       "semester"
       ]
-    },
-    {
-      "level": 2,
-      "heading": "1.3 Objectives",
-      "body": [
-        "The objectives of this project were as follows:"
+     },
+     {
+      "name": "Student",
+      "key": "student_id",
+      "attributes": [
+       "student_id",
+       "name",
+       "roll_no"
+      ]
+     }
+    ],
+    "relationships": [
+     {
+      "from": "Teacher",
+      "to": "Class",
+      "label": "takes",
+      "cardinality": "1:N"
+     },
+     {
+      "from": "Class",
+      "to": "Student",
+      "label": "has",
+      "cardinality": "M:N"
+     }
+    ]
+   }
+  },
+  {
+   "level": 3,
+   "heading": "3.1.5 Process Modeling (DFD)",
+   "body": [
+    "The Level-0 data flow diagram below shows the system as a single process together with its external entities and the data flows between them."
+   ],
+   "diagram": {
+    "type": "dfd0",
+    "caption": "DFD Level-0 (Context Diagram) of the Proposed System",
+    "process": "0\nSmart Attendance Management System",
+    "entities": [
+     {
+      "name": "Teacher",
+      "inputs": [
+       "Attendance data"
       ],
-      "bullets": [
-        "To develop a web-based attendance management system that allows teachers to record and manage student attendance digitally.",
-        "To generate automated attendance reports and statistics for administrators, teachers, and students in real time.",
-        "To provide timely low-attendance alerts so that corrective action can be taken before eligibility thresholds are breached."
+      "outputs": [
+       "Class attendance status"
       ]
-    },
-    {
-      "level": 2,
-      "heading": "1.4 Scope and Limitation",
-      "body": [
-        "The delivered system covers secure role-based authentication, class-wise digital attendance marking, an approval-based attendance correction workflow, automatic percentage computation, report generation by class, subject, and date range, and configurable low-attendance alerts. The system is limited to attendance management: it does not cover examination records, fee management, or timetabling, and biometric capture is out of scope. The alert channel is in-application notification; SMS and email delivery are proposed as future work."
-      ]
-    },
-    {
-      "level": 2,
-      "heading": "1.5 Report Organization",
-      "body": [
-        "Chapter 1 introduces the project, its problem statement, objectives, and scope. Chapter 2 presents the background study and literature review. Chapter 3 covers system analysis and design, including data and process modeling. Chapter 4 describes the implementation and testing of the system. Chapter 5 states the lessons learnt, the conclusion, and future recommendations, followed by the references."
-      ]
-    },
-    {
-      "level": 1,
-      "heading": "Chapter 2: Background Study and Literature Review"
-    },
-    {
-      "level": 2,
-      "heading": "2.1 Background Study",
-      "body": [
-        "Attendance tracking in most Nepali colleges remains a manual, register-based activity whose records feed eligibility decisions for examinations. The background study examined the institution's existing workflow — verbal roll calls, per-subject registers, and month-end clerical aggregation — and identified class-time loss, aggregation error, and lack of on-demand visibility as its defining weaknesses. Existing digital alternatives observed during the study, such as spreadsheet tracking, remove none of these weaknesses because they stay disconnected from the classroom and offer no access control."
-      ]
-    },
-    {
-      "level": 2,
-      "heading": "2.2 Literature Review",
-      "body": [
-        "Sommerville [1] characterizes the iterative development model as appropriate for systems whose requirements are refined through user feedback; this guided the choice of methodology, under which the core attendance workflow was delivered early and reporting and alerting were refined in later iterations. Pressman and Maxim [2] emphasize requirement validation with stakeholders, which was applied through teacher interviews after each iteration. Silberschatz et al. [3] informed the relational design of the attendance schema, in particular the unique constraint strategy used to guarantee one attendance record per student per class per day. Documentation of React, Node.js, and MySQL [4], [5] confirmed the maturity of the selected stack."
-      ]
-    },
-    {
-      "level": 1,
-      "heading": "Chapter 3: System Analysis and Design"
-    },
-    {
-      "level": 2,
-      "heading": "3.1 System Analysis"
-    },
-    {
-      "level": 3,
-      "heading": "3.1.1 Requirement Analysis",
-      "body": [
-        "Functional requirements were gathered through observation of attendance sessions, interviews with teachers and administrative staff, and study of comparable systems. The system must provide secure role-based login; class-wise attendance marking; an approval-based correction workflow; automatic percentage computation; report generation by class, subject, and date range; and low-attendance alerts. Non-functional requirements include marking a full class in under one minute, responsive operation on mobile devices, and restriction of every record to authorized roles. The use-case diagram below summarizes the actors and their interactions."
+     },
+     {
+      "name": "Administrator",
+      "inputs": [
+       "User and class setup"
       ],
-      "diagram": {
-        "type": "usecase",
-        "caption": "Use-Case Diagram of the Proposed System",
-        "system": "Smart Attendance Management System",
-        "actors": [
-          "Teacher",
-          "Administrator",
-          "Student"
-        ],
-        "usecases": [
-          "Login",
-          "Mark Attendance",
-          "Correct Attendance",
-          "View Attendance",
-          "Generate Reports",
-          "Manage Users and Classes",
-          "Receive Low-Attendance Alerts"
-        ],
-        "associations": [
-          [
-            "Teacher",
-            "Login"
-          ],
-          [
-            "Administrator",
-            "Login"
-          ],
-          [
-            "Student",
-            "Login"
-          ],
-          [
-            "Teacher",
-            "Mark Attendance"
-          ],
-          [
-            "Teacher",
-            "Correct Attendance"
-          ],
-          [
-            "Student",
-            "View Attendance"
-          ],
-          [
-            "Student",
-            "Receive Low-Attendance Alerts"
-          ],
-          [
-            "Administrator",
-            "Generate Reports"
-          ],
-          [
-            "Administrator",
-            "Manage Users and Classes"
-          ]
-        ]
-      }
-    },
-    {
-      "level": 3,
-      "heading": "3.1.2 Feasibility Analysis",
-      "body": [
-        "Technical feasibility: the system was built with React, Node.js with Express, and MySQL on a commodity Linux server — technologies the team already knew, with no specialized hardware required. The completed implementation confirms the assessment made at proposal stage.",
-        "Operational feasibility: pilot use showed marking attendance digitally is faster than the manual roll call it replaces, administrators obtain reports without clerical effort, and students gain visibility they previously lacked. Adoption required no change to the academic workflow, confirming operational feasibility."
+      "outputs": [
+       "Attendance reports"
       ]
-    },
-    {
-      "level": 3,
-      "heading": "3.1.3 Data Modeling (ER-Diagram)",
-      "body": [
-        "The entity-relationship diagram below defines the data structure of the system, identifying the core entities, their attributes, and the relationships between them."
+     },
+     {
+      "name": "Student",
+      "inputs": [
+       "Report request"
       ],
-      "diagram": {
-        "type": "er",
-        "caption": "ER Diagram of the Proposed System",
-        "entities": [
-          {
-            "name": "Teacher",
-            "key": "teacher_id",
-            "attributes": [
-              "teacher_id",
-              "name",
-              "email"
-            ]
-          },
-          {
-            "name": "Class",
-            "key": "class_id",
-            "attributes": [
-              "class_id",
-              "subject",
-              "semester"
-            ]
-          },
-          {
-            "name": "Student",
-            "key": "student_id",
-            "attributes": [
-              "student_id",
-              "name",
-              "roll_no"
-            ]
-          }
-        ],
-        "relationships": [
-          {
-            "from": "Teacher",
-            "to": "Class",
-            "label": "takes",
-            "cardinality": "1:N"
-          },
-          {
-            "from": "Class",
-            "to": "Student",
-            "label": "has",
-            "cardinality": "M:N"
-          }
-        ]
-      }
-    },
-    {
-      "level": 3,
-      "heading": "3.1.4 Process Modeling (DFD)",
-      "body": [
-        "The Level-0 data flow diagram below shows the system as a single process together with its external entities and the data flows between them."
-      ],
-      "diagram": {
-        "type": "dfd0",
-        "caption": "DFD Level-0 (Context Diagram) of the Proposed System",
-        "process": "0\nSmart Attendance Management System",
-        "entities": [
-          {
-            "name": "Teacher",
-            "inputs": [
-              "Attendance data"
-            ],
-            "outputs": [
-              "Class attendance status"
-            ]
-          },
-          {
-            "name": "Administrator",
-            "inputs": [
-              "User and class setup"
-            ],
-            "outputs": [
-              "Attendance reports"
-            ]
-          },
-          {
-            "name": "Student",
-            "inputs": [
-              "Report request"
-            ],
-            "outputs": [
-              "Attendance status and alerts"
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "level": 2,
-      "heading": "3.2 System Design"
-    },
-    {
-      "level": 3,
-      "heading": "3.2.1 Architectural Design",
-      "body": [
-        "The system follows a three-tier architecture: a responsive React front end, an Express REST API enforcing authentication, authorization, and attendance business rules, and a MySQL data tier. The flowchart below shows the overall operational flow from login through attendance marking to report generation."
-      ],
-      "diagram": {
-        "type": "flowchart",
-        "caption": "Flowchart of the Proposed System",
-        "nodes": [
-          {
-            "id": "start",
-            "type": "start",
-            "label": "Start"
-          },
-          {
-            "id": "login",
-            "type": "io",
-            "label": "User Login"
-          },
-          {
-            "id": "valid",
-            "type": "decision",
-            "label": "Valid credentials?"
-          },
-          {
-            "id": "role",
-            "type": "process",
-            "label": "Load role dashboard"
-          },
-          {
-            "id": "mark",
-            "type": "process",
-            "label": "Mark / view attendance"
-          },
-          {
-            "id": "calc",
-            "type": "process",
-            "label": "Compute percentages and alerts"
-          },
-          {
-            "id": "report",
-            "type": "io",
-            "label": "Generate reports"
-          },
-          {
-            "id": "end",
-            "type": "end",
-            "label": "End"
-          }
-        ],
-        "edges": [
-          {
-            "from": "start",
-            "to": "login"
-          },
-          {
-            "from": "login",
-            "to": "valid"
-          },
-          {
-            "from": "valid",
-            "to": "role",
-            "label": "Yes"
-          },
-          {
-            "from": "valid",
-            "to": "login",
-            "label": "No",
-            "side": "right"
-          },
-          {
-            "from": "role",
-            "to": "mark"
-          },
-          {
-            "from": "mark",
-            "to": "calc"
-          },
-          {
-            "from": "calc",
-            "to": "report"
-          },
-          {
-            "from": "report",
-            "to": "end"
-          }
-        ]
-      }
-    },
-    {
-      "level": 3,
-      "heading": "3.2.2 Database Schema Design",
-      "body": [
-        "The relational schema implements the ER model with referential integrity and a uniqueness guarantee on attendance records. The principal tables are summarized below."
-      ],
-      "table": {
-        "caption": "Principal database tables",
-        "header": [
-          "Table",
-          "Key Columns",
-          "Purpose"
-        ],
-        "rows": [
-          [
-            "users",
-            "user_id (PK), role, email",
-            "Accounts for administrators, teachers, and students"
-          ],
-          [
-            "classes",
-            "class_id (PK), subject, semester",
-            "Class and subject definitions"
-          ],
-          [
-            "enrollments",
-            "class_id (FK), student_id (FK)",
-            "Student membership of classes"
-          ],
-          [
-            "attendance",
-            "class_id, student_id, date (unique), status",
-            "One record per student per class per day"
-          ],
-          [
-            "alerts",
-            "alert_id (PK), student_id (FK), sent_at",
-            "Low-attendance notifications"
-          ]
-        ]
-      }
-    },
-    {
-      "level": 3,
-      "heading": "3.2.3 Interface Design",
-      "body": [
-        "The interface uses a mobile-first layout. Teachers see their classes for the day and mark attendance from a single roster screen with per-student present/absent toggles and a one-tap submit. Administrators use a dashboard of class-wise summaries with drill-down to individual students and export of date-range reports. Students see their own subject-wise percentages with the institutional threshold marked. All screens share a common navigation shell and confirm destructive actions."
+      "outputs": [
+       "Attendance status and alerts"
       ]
-    },
-    {
-      "level": 1,
-      "heading": "Chapter 4: Implementation and Testing"
-    },
-    {
-      "level": 2,
-      "heading": "4.1 Implementation"
-    },
-    {
-      "level": 3,
-      "heading": "4.1.1 Tools Used",
-      "body": [
-        "The tools and technologies used in the implementation are listed below."
-      ],
-      "table": {
-        "caption": "Tools and technologies used",
-        "header": [
-          "Tool / Technology",
-          "Purpose"
-        ],
-        "rows": [
-          [
-            "React",
-            "Front-end user interface"
-          ],
-          [
-            "Node.js with Express",
-            "REST API and business logic"
-          ],
-          [
-            "MySQL",
-            "Relational data storage"
-          ],
-          [
-            "Git and GitHub",
-            "Version control and collaboration"
-          ],
-          [
-            "Visual Studio Code",
-            "Development environment"
-          ],
-          [
-            "Postman",
-            "API testing"
-          ]
-        ]
-      }
-    },
-    {
-      "level": 3,
-      "heading": "4.1.2 Implementation Details of Modules",
-      "body": [
-        "As of this mid-term progress report, implementation is approximately sixty percent complete. The authentication module (JSON Web Tokens with role-based authorization) and the attendance module (one record per student per class per day under a unique constraint) are complete and in pilot use with one class. The correction workflow is implemented and awaiting administrator-side approval screens. The reporting module's summary tables are in place; report export and the alert module are scheduled for the remaining weeks."
-      ]
-    },
-    {
-      "level": 2,
-      "heading": "4.2 Testing"
-    },
-    {
-      "level": 3,
-      "heading": "4.2.1 Test Cases for Unit Testing",
-      "body": [
-        "Representative unit test cases and their results are shown below."
-      ],
-      "table": {
-        "caption": "Unit test cases",
-        "header": [
-          "ID",
-          "Test Case",
-          "Expected Result",
-          "Result"
-        ],
-        "rows": [
-          [
-            "U1",
-            "Login with valid credentials",
-            "Token issued, role attached",
-            "Pass"
-          ],
-          [
-            "U2",
-            "Login with invalid password",
-            "Request rejected with error",
-            "Pass"
-          ],
-          [
-            "U3",
-            "Duplicate attendance submission",
-            "Second record rejected",
-            "Pass"
-          ],
-          [
-            "U4",
-            "Percentage after 3 of 4 classes present",
-            "75% computed",
-            "Pending"
-          ],
-          [
-            "U5",
-            "Threshold crossing on submission",
-            "Alert generated once",
-            "Pending"
-          ]
-        ]
-      }
-    },
-    {
-      "level": 3,
-      "heading": "4.2.2 Test Cases for System Testing",
-      "body": [
-        "System testing is scheduled after module integration; the planned end-to-end scenarios are listed below with their current status."
-      ],
-      "table": {
-        "caption": "System test cases",
-        "header": [
-          "ID",
-          "Scenario",
-          "Expected Result",
-          "Result"
-        ],
-        "rows": [
-          [
-            "S1",
-            "Teacher marks a 40-student class",
-            "Saved in under one minute",
-            "Pass (pilot)"
-          ],
-          [
-            "S2",
-            "Administrator exports monthly report",
-            "Totals match records",
-            "Pending"
-          ],
-          [
-            "S3",
-            "Student views own attendance",
-            "Only own data visible",
-            "Pass (pilot)"
-          ],
-          [
-            "S4",
-            "Correction approved by administrator",
-            "Record and statistics updated",
-            "Pending"
-          ],
-          [
-            "S5",
-            "Concurrent submissions for one class",
-            "No duplicate records",
-            "Pass"
-          ]
-        ]
-      }
-    },
-    {
-      "level": 1,
-      "heading": "Chapter 5: Conclusion and Future Recommendations"
-    },
-    {
-      "level": 2,
-      "heading": "5.1 Lesson Learnt / Outcome",
-      "body": [
-        "At mid-term, requirement analysis, system design, and the core attendance workflow are complete and validated in pilot use. Two discoveries reshaped the plan: teachers strongly prefer marking attendance from mobile devices, which moved the interface to a mobile-first layout, and attendance correction requests proved frequent enough to justify a dedicated approval workflow, which was added to the requirements. Concurrent-submission duplicates and slow percentage queries were both encountered and resolved, as described in Chapter 4."
-      ]
-    },
-    {
-      "level": 2,
-      "heading": "5.2 Conclusion",
-      "body": [
-        "The project is on schedule. The analysis and design phases are complete, the core modules are implemented and piloted, and the remaining work — reporting, alerts, and full system testing — is well defined and fits the remaining timeline. No risk currently threatens delivery of the objectives stated in Chapter 1."
-      ]
-    },
-    {
-      "level": 2,
-      "heading": "5.3 Future Recommendations",
-      "body": [
-        "For the remainder of the project, the priority order is: complete the administrator approval screens, deliver report export, implement the alert module, and then run the full system test suite with two additional pilot classes. Documentation will be updated continuously so that the final report reflects the system as delivered."
-      ]
-    },
-    {
-      "level": 1,
-      "heading": "References",
-      "references": [
-        "I. Sommerville, Software Engineering, 10th ed. Harlow, England: Pearson Education, 2016.",
-        "R. S. Pressman and B. R. Maxim, Software Engineering: A Practitioner's Approach, 9th ed. New York: McGraw-Hill Education, 2020.",
-        "A. Silberschatz, H. F. Korth, and S. Sudarshan, Database System Concepts, 7th ed. New York: McGraw-Hill Education, 2019.",
-        "Meta Platforms, \"React documentation,\" React. [Online]. Available: https://react.dev/. [Accessed: Aug. 2026].",
-        "Oracle Corporation, \"MySQL 8.0 reference manual,\" MySQL. [Online]. Available: https://dev.mysql.com/doc/. [Accessed: Aug. 2026]."
-      ]
-    }
-  ]
+     }
+    ]
+   }
+  },
+  {
+   "level": 2,
+   "heading": "3.2 System Design",
+   "body": []
+  },
+  {
+   "level": 3,
+   "heading": "3.2.1 Architectural Design",
+   "body": [
+    "The system follows a three-tier architecture: a responsive React front end, an Express REST API enforcing authentication, authorization, and attendance business rules, and a MySQL data tier. The flowchart below shows the overall operational flow from login through attendance marking to report generation."
+   ],
+   "diagram": {
+    "type": "flowchart",
+    "caption": "Flowchart of the Proposed System",
+    "nodes": [
+     {
+      "id": "start",
+      "type": "start",
+      "label": "Start"
+     },
+     {
+      "id": "login",
+      "type": "io",
+      "label": "User Login"
+     },
+     {
+      "id": "valid",
+      "type": "decision",
+      "label": "Valid credentials?"
+     },
+     {
+      "id": "role",
+      "type": "process",
+      "label": "Load role dashboard"
+     },
+     {
+      "id": "mark",
+      "type": "process",
+      "label": "Mark / view attendance"
+     },
+     {
+      "id": "calc",
+      "type": "process",
+      "label": "Compute percentages and alerts"
+     },
+     {
+      "id": "report",
+      "type": "io",
+      "label": "Generate reports"
+     },
+     {
+      "id": "end",
+      "type": "end",
+      "label": "End"
+     }
+    ],
+    "edges": [
+     {
+      "from": "start",
+      "to": "login"
+     },
+     {
+      "from": "login",
+      "to": "valid"
+     },
+     {
+      "from": "valid",
+      "to": "role",
+      "label": "Yes"
+     },
+     {
+      "from": "valid",
+      "to": "login",
+      "label": "No",
+      "side": "right"
+     },
+     {
+      "from": "role",
+      "to": "mark"
+     },
+     {
+      "from": "mark",
+      "to": "calc"
+     },
+     {
+      "from": "calc",
+      "to": "report"
+     },
+     {
+      "from": "report",
+      "to": "end"
+     }
+    ]
+   }
+  },
+  {
+   "level": 3,
+   "heading": "3.2.2 Database Schema Design",
+   "body": [
+    "The relational schema implements the ER model with referential integrity and a uniqueness guarantee on attendance records. The principal tables are summarized below."
+   ],
+   "table": {
+    "caption": "Principal database tables",
+    "header": [
+     "Table",
+     "Key Columns",
+     "Purpose"
+    ],
+    "rows": [
+     [
+      "users",
+      "user_id (PK), role, email",
+      "Accounts for administrators, teachers, and students"
+     ],
+     [
+      "classes",
+      "class_id (PK), subject, semester",
+      "Class and subject definitions"
+     ],
+     [
+      "enrollments",
+      "class_id (FK), student_id (FK)",
+      "Student membership of classes"
+     ],
+     [
+      "attendance",
+      "class_id, student_id, date (unique), status",
+      "One record per student per class per day"
+     ],
+     [
+      "alerts",
+      "alert_id (PK), student_id (FK), sent_at",
+      "Low-attendance notifications"
+     ]
+    ]
+   }
+  },
+  {
+   "level": 3,
+   "heading": "3.2.3 Interface Design",
+   "body": [
+    "The interface uses a mobile-first layout. Teachers see their classes for the day and mark attendance from a single roster screen with per-student present/absent toggles and a one-tap submit. Administrators use a dashboard of class-wise summaries with drill-down to individual students and export of date-range reports. Students see their own subject-wise percentages with the institutional threshold marked. All screens share a common navigation shell and confirm destructive actions."
+   ]
+  },
+  {
+   "level": 1,
+   "heading": "Chapter 4: Implementation and Testing",
+   "body": []
+  },
+  {
+   "level": 2,
+   "heading": "4.1 Implementation",
+   "body": []
+  },
+  {
+   "level": 3,
+   "heading": "4.1.1 Tools Used",
+   "body": [
+    "The tools and technologies used in the implementation are listed below."
+   ],
+   "table": {
+    "caption": "Tools and technologies used",
+    "header": [
+     "Tool / Technology",
+     "Purpose"
+    ],
+    "rows": [
+     [
+      "React",
+      "Front-end user interface"
+     ],
+     [
+      "Node.js with Express",
+      "REST API and business logic"
+     ],
+     [
+      "MySQL",
+      "Relational data storage"
+     ],
+     [
+      "Git and GitHub",
+      "Version control and collaboration"
+     ],
+     [
+      "Visual Studio Code",
+      "Development environment"
+     ],
+     [
+      "Postman",
+      "API testing"
+     ]
+    ]
+   }
+  },
+  {
+   "level": 3,
+   "heading": "4.1.2 Implementation Details of Modules",
+   "body": [
+    "As of this mid-term progress report, implementation is approximately sixty percent complete. The authentication module (JSON Web Tokens with role-based authorization) and the attendance module (one record per student per class per day under a unique constraint) are complete and in pilot use with one class. The correction workflow is implemented and awaiting administrator-side approval screens. The reporting module's summary tables are in place; report export and the alert module are scheduled for the remaining weeks."
+   ]
+  },
+  {
+   "level": 2,
+   "heading": "4.2 Testing",
+   "body": []
+  },
+  {
+   "level": 3,
+   "heading": "4.2.1 Test Cases for Unit Testing",
+   "body": [
+    "Representative unit test cases and their results are shown below."
+   ],
+   "table": {
+    "caption": "Unit test cases",
+    "header": [
+     "ID",
+     "Test Case",
+     "Expected Result",
+     "Result"
+    ],
+    "rows": [
+     [
+      "U1",
+      "Login with valid credentials",
+      "Token issued, role attached",
+      "Pass"
+     ],
+     [
+      "U2",
+      "Login with invalid password",
+      "Request rejected with error",
+      "Pass"
+     ],
+     [
+      "U3",
+      "Duplicate attendance submission",
+      "Second record rejected",
+      "Pass"
+     ],
+     [
+      "U4",
+      "Percentage after 3 of 4 classes present",
+      "75% computed",
+      "Pending"
+     ],
+     [
+      "U5",
+      "Threshold crossing on submission",
+      "Alert generated once",
+      "Pending"
+     ]
+    ],
+    "note": "Pass indicates the observed result matched the expected result."
+   }
+  },
+  {
+   "level": 3,
+   "heading": "4.2.2 Test Cases for System Testing",
+   "body": [
+    "System testing is scheduled after module integration; the planned end-to-end scenarios are listed below with their current status."
+   ],
+   "table": {
+    "caption": "System test cases",
+    "header": [
+     "ID",
+     "Scenario",
+     "Expected Result",
+     "Result"
+    ],
+    "rows": [
+     [
+      "S1",
+      "Teacher marks a 40-student class",
+      "Saved in under one minute",
+      "Pass (pilot)"
+     ],
+     [
+      "S2",
+      "Administrator exports monthly report",
+      "Totals match records",
+      "Pending"
+     ],
+     [
+      "S3",
+      "Student views own attendance",
+      "Only own data visible",
+      "Pass (pilot)"
+     ],
+     [
+      "S4",
+      "Correction approved by administrator",
+      "Record and statistics updated",
+      "Pending"
+     ],
+     [
+      "S5",
+      "Concurrent submissions for one class",
+      "No duplicate records",
+      "Pass"
+     ]
+    ]
+   }
+  },
+  {
+   "level": 1,
+   "heading": "Chapter 5: Conclusion and Future Recommendations",
+   "body": []
+  },
+  {
+   "level": 2,
+   "heading": "5.1 Lesson Learnt / Outcome",
+   "body": [
+    "At mid-term, requirement analysis, system design, and the core attendance workflow are complete and validated in pilot use. Two discoveries reshaped the plan: teachers strongly prefer marking attendance from mobile devices, which moved the interface to a mobile-first layout, and attendance correction requests proved frequent enough to justify a dedicated approval workflow, which was added to the requirements. Concurrent-submission duplicates and slow percentage queries were both encountered and resolved, as described in Chapter 4."
+   ]
+  },
+  {
+   "level": 2,
+   "heading": "5.2 Conclusion",
+   "body": [
+    "The project is on schedule. The analysis and design phases are complete, the core modules are implemented and piloted, and the remaining work, reporting, alerts, and full system testing, well defined and fits the remaining timeline. No risk currently threatens delivery of the objectives stated in Chapter 1."
+   ]
+  },
+  {
+   "level": 2,
+   "heading": "5.3 Future Recommendations",
+   "body": [
+    "For the remainder of the project, the priority order is: complete the administrator approval screens, deliver report export, implement the alert module, and then run the full system test suite with two additional pilot classes. Documentation will be updated continuously so that the final report reflects the system as delivered."
+   ]
+  },
+  {
+   "level": 1,
+   "heading": "References",
+   "references": [
+    "I. Sommerville, Software Engineering, 10th ed. Harlow, England: Pearson Education, 2016.",
+    "R. S. Pressman and B. R. Maxim, Software Engineering: A Practitioner's Approach, 9th ed. New York: McGraw-Hill Education, 2020.",
+    "A. Silberschatz, H. F. Korth, and S. Sudarshan, Database System Concepts, 7th ed. New York: McGraw-Hill Education, 2019.",
+    "Meta Platforms, \"React documentation,\" React. [Online]. Available: https://react.dev/. [Accessed: Aug. 2026].",
+    "Oracle Corporation, \"MySQL 8.0 reference manual,\" MySQL. [Online]. Available: https://dev.mysql.com/doc/. [Accessed: Aug. 2026]."
+   ],
+   "body": []
+  }
+ ],
+ "methodology_model": "incremental"
 }

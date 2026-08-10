@@ -4,13 +4,13 @@
 Usage: build_docx.py content.json output.docx [toc_map.json]
 
 Document skeleton (three Word sections, per the TU reference reports):
-  section 1  cover page            — no footer/page number
-  section 2  TABLE OF CONTENTS    — roman page numbers (i, ii, …)
-  section 3  body                  — arabic page numbers restarting at 1
+  section 1  cover page           no footer, no page number
+  section 2  TABLE OF CONTENTS    roman page numbers (i, ii, ...)
+  section 3  body                 arabic page numbers restarting at 1
 
 The TOC is generated automatically from the section headings with dotted
 leaders and right-aligned page numbers. Page numbers come from toc_map.json
-(heading → displayed body page), produced by generate.py's first pass; without
+(heading to displayed body page), produced by generate.py's first pass; without
 a map the numbers are left blank (pass-1 layout is identical either way).
 
 Everything else per references/format-spec.md: A4; margins L=1.5" T/B/R=1";
@@ -80,9 +80,30 @@ def para(doc, text="", size=SIZE_BODY, bold=False, italic=False,
 
 
 def heading(doc, text, level):
+    """Chapter headings sit centered; every level below them stays left.
+
+    Centering the chapter titles (Chapter 1, Chapter 2, ...) is the TU
+    reference layout and it is what makes the page read as a report rather
+    than as a run of notes. Sub-headings stay flush left so the hierarchy is
+    still obvious at a glance.
+    """
     size = SIZE_TITLE if level == 1 else SIZE_SUBHEAD if level == 2 else SIZE_BODY
-    return para(doc, text, size=size, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT,
-                space_before=12 if level == 1 else 6, space_after=6)
+    align = (WD_ALIGN_PARAGRAPH.CENTER if level == 1
+             else WD_ALIGN_PARAGRAPH.LEFT)
+    return para(doc, text, size=size, bold=True, align=align,
+                space_before=12 if level == 1 else 6,
+                space_after=10 if level == 1 else 6)
+
+
+def page_break(doc):
+    p = doc.add_paragraph()
+    p.paragraph_format.line_spacing = LINE_SPACING
+    p.paragraph_format.space_after = Pt(0)
+    run = p.add_run()
+    set_run_font(run)
+    br = OxmlElement("w:br")
+    br.set(qn("w:type"), "page")
+    run._element.append(br)
 
 
 def bullet(doc, text):
@@ -104,12 +125,13 @@ def shade_cell(cell, hex_fill):
 
 
 def style_cell(cell, text="", bold=False, size=SIZE_BODY,
-               align=WD_ALIGN_PARAGRAPH.CENTER):
+               align=WD_ALIGN_PARAGRAPH.CENTER, pad=0):
     cell.text = ""
     p = cell.paragraphs[0]
     p.paragraph_format.alignment = align
     p.paragraph_format.line_spacing = 1.0
-    p.paragraph_format.space_after = Pt(0)
+    p.paragraph_format.space_before = Pt(pad)
+    p.paragraph_format.space_after = Pt(pad)
     if text != "":
         set_run_font(p.add_run(str(text)), size=size, bold=bold)
 
@@ -124,6 +146,77 @@ def add_caption(doc, kind, n, text):
     label = f"{kind} {n}: {text}"
     return para(doc, label, size=SIZE_BODY, align=WD_ALIGN_PARAGRAPH.CENTER,
                 space_before=4, space_after=10)
+
+
+# ------------------------------------------------------------- APA 7 tables
+
+def _border(tag, val, sz=6):
+    el = OxmlElement(tag)
+    el.set(qn("w:val"), val)
+    if val != "none":
+        el.set(qn("w:sz"), str(sz))          # eighths of a point, 6 = 0.75pt
+        el.set(qn("w:space"), "0")
+        el.set(qn("w:color"), "000000")
+    return el
+
+
+def apa_table_borders(tbl):
+    """APA 7: horizontal rules only, and never a vertical one.
+
+    One rule above the header, one below it, one under the last body row.
+    Nothing else. The table-level borders give the outer top and bottom; the
+    rule under the header is set per header cell in apa_header_rule().
+    """
+    tblPr = tbl._tbl.tblPr
+    for old in tblPr.findall(qn("w:tblBorders")):
+        tblPr.remove(old)
+    borders = OxmlElement("w:tblBorders")
+    for tag, val in (("w:top", "single"), ("w:left", "none"),
+                     ("w:bottom", "single"), ("w:right", "none"),
+                     ("w:insideH", "none"), ("w:insideV", "none")):
+        borders.append(_border(tag, val))
+    tblPr.append(borders)
+
+
+def apa_header_rule(cell):
+    tcPr = cell._tc.get_or_add_tcPr()
+    for old in tcPr.findall(qn("w:tcBorders")):
+        tcPr.remove(old)
+    borders = OxmlElement("w:tcBorders")
+    borders.append(_border("w:bottom", "single"))
+    tcPr.append(borders)
+
+
+def add_apa_caption(doc, n, title):
+    """APA 7 table head: the number on its own line, then the italic title.
+
+        Table 1
+        Module Completion Status as of the Mid-Term Defense
+
+    Both flush left, above the table. This replaces the centered
+    "Table 1: ..." single line, which is not an APA form.
+    """
+    # keep_with_next on both lines, or Word happily leaves "Table 1" alone at
+    # the foot of a page with its table overleaf
+    head = para(doc, f"Table {n}", size=SIZE_BODY, bold=True,
+                align=WD_ALIGN_PARAGRAPH.LEFT, space_before=10, space_after=0)
+    head.paragraph_format.keep_with_next = True
+    sub = para(doc, title, size=SIZE_BODY, italic=True,
+               align=WD_ALIGN_PARAGRAPH.LEFT, space_before=0, space_after=6)
+    sub.paragraph_format.keep_with_next = True
+
+
+def add_apa_note(doc, note):
+    """APA 7 table note: "Note." in italics, then the note, flush left."""
+    p = doc.add_paragraph()
+    pf = p.paragraph_format
+    pf.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    pf.line_spacing = LINE_SPACING
+    pf.space_before = Pt(4)
+    pf.space_after = Pt(10)
+    set_run_font(p.add_run("Note. "), size=SIZE_BODY, italic=True)
+    set_run_font(p.add_run(note), size=SIZE_BODY)
+    return p
 
 
 def add_diagram(doc, sec, counters, base_dir, out_dir, index):
@@ -176,28 +269,66 @@ def add_placeholder(doc, caption, counters):
 
 
 def add_table(doc, spec, counters):
+    """A data table in APA 7 form.
+
+    Number and italic title above, flush left. Horizontal rules only: above
+    the header, below the header, and under the last body row. No vertical
+    rules, no grid, no shading, no bold in the column headings. The stub (the
+    first column) is left aligned and every other column is centered. An
+    optional "note" renders as the APA note line underneath.
+    """
     counters.table += 1
-    add_caption(doc, "Table", counters.table, spec["caption"])
+    add_apa_caption(doc, counters.table, spec["caption"])
     header = spec["header"]
     rows = spec["rows"]
     tbl = doc.add_table(rows=1 + len(rows), cols=len(header))
     tbl.style = "Table Grid"
-    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    apa_table_borders(tbl)
+    # flush left, so the table lines up with its own "Table N" head
+    tbl.alignment = WD_TABLE_ALIGNMENT.LEFT
+    # The stub column holds the labels a reader scans, so give it the room it
+    # needs instead of letting Word share the width evenly and wrap every row.
+    n_cols = len(header)
+    if n_cols > 1:
+        stub_w = min(3.0, max(1.8, USABLE_WIDTH_IN * 0.46))
+        rest_w = (USABLE_WIDTH_IN - stub_w) / (n_cols - 1)
+        widths = [Inches(stub_w)] + [Inches(rest_w)] * (n_cols - 1)
+        tbl.autofit = False
+        layout = OxmlElement("w:tblLayout")
+        layout.set(qn("w:type"), "fixed")
+        tbl._tbl.tblPr.append(layout)
+        for col, w in zip(tbl._tbl.tblGrid.findall(qn("w:gridCol")), widths):
+            col.set(qn("w:w"), str(int(w.twips)))
+        for row in tbl.rows:
+            for cell, w in zip(row.cells, widths):
+                cell.width = w
     for j, h in enumerate(header):
-        style_cell(tbl.rows[0].cells[j], h, bold=True)
+        cell = tbl.rows[0].cells[j]
+        # APA column headings are centered and NOT bold; the rule under them
+        # carries the separation that a bold row would otherwise be doing.
+        style_cell(cell, h, bold=False, pad=3)
+        apa_header_rule(cell)
     for i, row in enumerate(rows, start=1):
         for j, val in enumerate(row):
-            style_cell(tbl.rows[i].cells[j], val,
+            style_cell(tbl.rows[i].cells[j], val, pad=3,
                        align=WD_ALIGN_PARAGRAPH.LEFT if j == 0
                        else WD_ALIGN_PARAGRAPH.CENTER)
-    para(doc, "", space_after=6)
+    if spec.get("note"):
+        add_apa_note(doc, spec["note"])
+    else:
+        para(doc, "", space_after=6)
 
 
 def add_gantt_table(doc, spec, counters):
-    """Legacy shaded-table Gantt (the image form via diagram_lib is preferred)."""
+    """Legacy shaded-table Gantt (the image form via diagram_lib is preferred).
+
+    This one keeps its grid and its shaded bars, because the shading IS the
+    chart. It takes the APA number-and-title head, but it is not an APA data
+    table and the APA border check exempts it.
+    """
     counters.table += 1
-    add_caption(doc, "Table", counters.table,
-                spec.get("caption", "Gantt Chart of the Project"))
+    add_apa_caption(doc, counters.table,
+                    spec.get("caption", "Gantt Chart of the Project"))
     periods = spec.get("periods", 12)
     if isinstance(periods, int):
         unit = spec.get("unit", "Weeks")
@@ -242,11 +373,10 @@ def add_gantt_table(doc, spec, counters):
                 any_done = True
             else:
                 shade_cell(cell, GANTT_PLANNED)
-    legend = "Legend: blue = planned duration"
+    legend = "Blue marks planned duration"
     if any_done:
-        legend += ", green = completed"
-    para(doc, legend, size=SIZE_BODY, italic=True,
-         align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=10)
+        legend += " and green marks completed work"
+    add_apa_note(doc, legend + ".")
 
 
 # ------------------------------------------------------------- page plumbing
@@ -387,12 +517,12 @@ def build(content_path, out_path, toc_map_path=None):
     for slot in ("w:ascii", "w:hAnsi", "w:eastAsia", "w:cs"):
         rfonts.set(qn(slot), FONT)
 
-    # Section 1: cover — no footer.
+    # Section 1: cover, no footer.
     sec1 = doc.sections[0]
     set_geometry(sec1)
     add_cover(doc, content.get("cover", {}), defense_type, base_dir)
 
-    # Section 2: TABLE OF CONTENTS — roman numerals starting at i.
+    # Section 2: TABLE OF CONTENTS, roman numerals starting at i.
     if want_toc:
         sec2 = doc.add_section(WD_SECTION.NEW_PAGE)
         set_geometry(sec2)
@@ -401,7 +531,7 @@ def build(content_path, out_path, toc_map_path=None):
         add_page_field(sec2.footer)
         add_toc(doc, content["sections"], toc_map)
 
-    # Section 3: body — arabic numerals restarting at 1.
+    # Section 3: body, arabic numerals restarting at 1.
     sec3 = doc.add_section(WD_SECTION.NEW_PAGE)
     set_geometry(sec3)
     set_page_number_format(sec3, "decimal", start=1)
@@ -412,8 +542,19 @@ def build(content_path, out_path, toc_map_path=None):
     # the number format changes)
 
     counters = Counters()
+    # Chapter-based reports open every chapter on a fresh page, matching the
+    # TU reference reports. Defense-style proposal/mid documents have short
+    # chapters, so forcing breaks there would hand in a stack of half-empty
+    # pages; opt in per document if the college wants it anyway.
+    chapter_breaks = content.get("chapter_page_breaks",
+                                 defense_type in ("progress", "final"))
+    first_chapter = True
     for idx, sec in enumerate(content["sections"]):
         if sec.get("heading"):
+            if chapter_breaks and int(sec.get("level", 1)) == 1:
+                if not first_chapter:
+                    page_break(doc)
+                first_chapter = False
             heading(doc, sec["heading"], int(sec.get("level", 1)))
         for text in sec.get("body", []):
             para(doc, text)

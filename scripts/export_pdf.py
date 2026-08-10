@@ -8,7 +8,7 @@ real selectable/editable text (Canva maps it back to its own Times New Roman
 on import) and diagrams remain discrete image objects Canva can select, move,
 and replace.
 
-PDF verification (Pass 5):
+PDF verification (Pass 6):
   - output exists and has pages
   - page size is A4 (595.3 x 841.9 pt)
   - fonts used are Times/serif family only, and embedded
@@ -31,7 +31,7 @@ def export(docx_path, pdf_path=None):
     out_dir = os.path.dirname(docx_path)
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
     if not soffice:
-        sys.exit("LibreOffice not found — needed for PDF export")
+        sys.exit("LibreOffice not found, needed for PDF export")
     # EmbedStandardFonts makes Times embed too => portable + Canva-safe.
     filt = ("pdf:writer_pdf_Export:"
             '{"EmbedStandardFonts":{"type":"boolean","value":"true"}}')
@@ -63,7 +63,15 @@ def verify_toc(pdf_path, content_path, failures):
     if toc_page is None:
         failures.append("TABLE OF CONTENTS page not found in PDF")
         return
-    toc_text = pages[toc_page]
+    # A chapter-based report has more headings than fit on one page, so the
+    # contents runs over. Every front-matter page carries dotted leaders;
+    # the first page without them is the start of the body.
+    toc_text, last_toc = "", toc_page
+    for i in range(toc_page, n):
+        if not re.search(r"\.{4,}\s*\d+", pages[i]):
+            break
+        toc_text += pages[i]
+        last_toc = i
     offsets = set()
     for h in headings:
         m = re.search(re.escape(h) + r"\s*\.{2,}\s*(\d+)", toc_text)
@@ -71,7 +79,7 @@ def verify_toc(pdf_path, content_path, failures):
             failures.append(f"TOC entry with page number missing: {h!r}")
             continue
         claimed = int(m.group(1))
-        actual = next((i for i in range(toc_page + 1, n) if h in pages[i]),
+        actual = next((i for i in range(last_toc + 1, n) if h in pages[i]),
                       None)
         if actual is None:
             failures.append(f"heading not found in PDF body: {h!r}")
@@ -116,12 +124,12 @@ def verify(pdf_path, content_path=None):
     print(f"PDF: {pages} pages, page size {w:.1f}x{h:.1f}pt, "
           f"{len(font_lines)} font(s), {n_images} image object(s)")
     if failures:
-        print("FAIL — Pass 5: PDF export (A4, embedded Times, images, TOC)")
+        print("FAIL  Pass 6: PDF export (A4, embedded Times, images, TOC)")
         for f in failures:
-            print(f"   · {f}")
+            print(f"   . {f}")
         sys.exit(1)
-    print("PASS — Pass 5: PDF export (A4, embedded Times fonts, accurate TOC, "
-          "Canva-importable)")
+    print("PASS  Pass 6: PDF export (A4, embedded Times fonts, accurate "
+          "TOC, Canva-importable)")
     return n_images
 
 

@@ -1,41 +1,57 @@
 #!/usr/bin/env python3
-"""Verify a built TU defense .pptx against the format contract — Pass 6.
+"""Verify a built TU defense .pptx against the format contract (Pass 7).
 
 Usage: python3 verify_pptx.py deck.pptx content.json
 
-Pass 6a — Slide geometry: 16:9, 13.333" x 7.5".
-Pass 6b — Typography: Times New Roman with an explicit size on every
-          non-empty run (text boxes and table cells alike).
-Pass 6c — Layout: every shape fully inside the slide bounds (shapes hanging
-          off-slide shift or clip when the deck is imported into Canva).
-Pass 6d — Structure & stage rules: title slide carries the project title;
-          required topic slides per stage; Objectives <= 3 bullets;
-          Conclusion forbidden in "mid" (Discoveries instead); References
-          slide numbered IEEE-style "[1] ..."; closing Thank-You slide;
-          every diagram/image declared in the content present as a real
-          picture shape.
+7a  Slide geometry: 16:9, 13.333in x 7.5in.
+7b  Typography: Times New Roman with an explicit size on every non-empty run,
+    in text boxes and table cells alike.
+7c  Layout: every shape fully inside the slide bounds. A shape hanging off
+    the edge shifts or clips when the deck is imported into Canva.
+7d  Structure and stage rules: the title slide carries the project title, the
+    stage's required topic slides are present, Objectives keeps to 3 bullets,
+    "mid" has Discoveries rather than a Conclusion, References are numbered
+    IEEE style, and the deck closes on a Thank You slide.
+7e  Coverage: the deck presents the report. Every level 1 chapter has a
+    slide, and every figure and table declared in the content reaches the
+    deck as a real picture or a real table.
+7f  Readability and prose: no bullet longer than 150 characters, no more than
+    6 bullets on a slide, nothing truncated, and not one em dash, en dash,
+    double hyphen or ellipsis anywhere in the deck.
 
-Exit code 0 only if all checks succeed.
+Exit code 0 only if every check succeeds.
 """
 
 import json
+import os
+import re
 import sys
 
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.util import Inches
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import prose_rules
+
 FONT = "Times New Roman"
+MAX_CHARS = 150
+MAX_POINTS = 6
 
 REQUIRED_TITLES = {
     "proposal": ["introduction", "problem statement", "objectives",
-                 "methodology", "gantt", "references"],
+                 "methodology", "software development model", "feasibility",
+                 "gantt", "outcome", "conclusion", "references"],
     "mid": ["introduction", "problem statement", "objectives", "methodology",
-            "gantt", "work completed", "work remaining", "references"],
+            "software development model", "feasibility", "gantt", "outcome",
+            "work completed", "problems faced", "work remaining",
+            "references"],
     "progress": ["introduction", "problem statement", "objectives",
-                 "references"],
+                 "software development model", "feasibility",
+                 "implementation", "testing", "conclusion", "references"],
     "final": ["introduction", "problem statement", "objectives",
-              "references"],
+              "software development model", "feasibility", "implementation",
+              "testing", "conclusion", "references"],
 }
 
 failures = []
@@ -61,7 +77,7 @@ def iter_runs(slide):
 
 
 def slide_title(slide):
-    """First non-empty text shape — build_pptx adds the title box first."""
+    """First non-empty text shape. build_pptx adds the title box first."""
     for shape in slide.shapes:
         if shape.has_text_frame and shape.text_frame.text.strip():
             return shape.text_frame.text.strip()
@@ -80,129 +96,213 @@ def slide_text(slide):
     return "\n".join(parts)
 
 
-def count_pictures(prs):
+def bullet_lines(slide):
+    out = []
+    for shape in slide.shapes:
+        if not shape.has_text_frame:
+            continue
+        for line in shape.text_frame.text.splitlines():
+            t = line.strip()
+            if t.startswith(("•", "[")):
+                out.append(t)
+    return out
+
+
+def count(prs, kind):
     n = 0
     for slide in prs.slides:
         for shape in slide.shapes:
-            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+            if kind == "picture" and shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+                n += 1
+            if kind == "table" and shape.has_table:
                 n += 1
     return n
+
+
+def short_title(heading):
+    t = re.sub(r"^chapter\s+\d+\s*[:.\-]\s*", "", heading.strip(), flags=re.I)
+    t = re.sub(r"^\d+(\.\d+)*\s+", "", t)
+    return t.strip().lower()
 
 
 def main(pptx_path, content_path):
     prs = Presentation(pptx_path)
     with open(content_path, encoding="utf-8") as f:
         content = json.load(f)
-    defense_type = content.get("defense_type", "proposal")
-    if defense_type not in REQUIRED_TITLES:
-        sys.exit(f"unknown defense_type {defense_type!r}")
+    stage = content.get("defense_type", "proposal")
+    if stage not in REQUIRED_TITLES:
+        sys.exit(f"unknown defense_type {stage!r}")
+    slides = list(prs.slides)
+    titles = [slide_title(s).lower() for s in slides]
 
-    # ---- 6a: geometry -----------------------------------------------------
-    check("6a", abs(prs.slide_width - Inches(13.333)) < Inches(0.01),
-          f"slide width {prs.slide_width} != 13.333in (16:9)")
-    check("6a", abs(prs.slide_height - Inches(7.5)) < Inches(0.01),
-          f"slide height {prs.slide_height} != 7.5in (16:9)")
+    # ---- 7a: geometry -----------------------------------------------------
+    check("7a", abs(prs.slide_width - Inches(13.333)) < Inches(0.01),
+          f"slide width {prs.slide_width} is not 13.333in (16:9)")
+    check("7a", abs(prs.slide_height - Inches(7.5)) < Inches(0.01),
+          f"slide height {prs.slide_height} is not 7.5in (16:9)")
 
-    # ---- 6b: typography ---------------------------------------------------
-    for si, slide in enumerate(prs.slides, start=1):
+    # ---- 7b: typography ---------------------------------------------------
+    for si, slide in enumerate(slides, start=1):
         for run, where in iter_runs(slide):
             if not run.text.strip():
                 continue
-            check("6b", run.font.name == FONT,
-                  f"slide {si}: non-TNR {where} run "
-                  f"{run.text[:36]!r} (font={run.font.name!r})")
-            check("6b", run.font.size is not None,
+            check("7b", run.font.name == FONT,
+                  f"slide {si}: non-TNR {where} run {run.text[:36]!r} "
+                  f"(font={run.font.name!r})")
+            check("7b", run.font.size is not None,
                   f"slide {si}: run with inherited (unset) size: "
                   f"{run.text[:36]!r}")
 
-    # ---- 6c: layout bounds ------------------------------------------------
+    # ---- 7c: layout bounds ------------------------------------------------
     tol = Inches(0.05)
-    for si, slide in enumerate(prs.slides, start=1):
+    for si, slide in enumerate(slides, start=1):
         for shape in slide.shapes:
             if shape.left is None:
                 continue
-            check("6c", shape.left >= -tol and shape.top >= -tol
+            check("7c", shape.left >= -tol and shape.top >= -tol
                   and shape.left + shape.width <= prs.slide_width + tol
                   and shape.top + shape.height <= prs.slide_height + tol,
                   f"slide {si}: shape {shape.shape_type} extends beyond the "
                   f"slide bounds (breaks on Canva import)")
 
-    # ---- 6d: structure & stage rules --------------------------------------
-    slides = list(prs.slides)
-    check("6d", len(slides) >= 6, f"only {len(slides)} slides")
+    # ---- 7d: structure and stage rules ------------------------------------
+    check("7d", len(slides) >= 8, f"only {len(slides)} slides")
 
     cover_title = content.get("cover", {}).get("title", "")
     if cover_title:
-        check("6d", cover_title in slide_text(slides[0]),
+        check("7d", cover_title in slide_text(slides[0]),
               f"title slide does not carry the project title {cover_title!r}")
 
-    titles = [slide_title(s).lower() for s in slides]
-    for req in REQUIRED_TITLES[defense_type]:
-        check("6d", any(req in t for t in titles),
-              f"missing required slide for {defense_type}: {req!r}")
+    for req in REQUIRED_TITLES[stage]:
+        check("7d", any(req in t for t in titles),
+              f"missing required slide for {stage}: {req!r}")
 
     has_conclusion = any("conclusion" in t for t in titles)
-    if defense_type == "mid":
-        check("6d", not has_conclusion,
-              "mid defense deck must NOT contain a Conclusion slide")
+    if stage == "mid":
+        check("7d", not has_conclusion,
+              "a mid defense deck must not contain a Conclusion slide")
+        check("7d", any("discoveries" in t or "findings" in t for t in titles),
+              "a mid defense deck must contain Discoveries and Findings")
     else:
-        check("6d", has_conclusion,
-              f"{defense_type} deck must contain a Conclusion slide")
+        check("7d", has_conclusion,
+              f"a {stage} deck must contain a Conclusion slide")
 
     for s in slides:
-        if slide_title(s).lower() == "objectives":
-            bullets = [p for shape in s.shapes if shape.has_text_frame
-                       for p in shape.text_frame.text.splitlines()
-                       if p.strip().startswith("•")]
-            check("6d", 1 <= len(bullets) <= 3,
-                  f"Objectives slide has {len(bullets)} bullets (must be 1-3)")
+        if slide_title(s).lower().startswith("objectives"):
+            n = len(bullet_lines(s))
+            check("7d", 1 <= n <= 3,
+                  f"Objectives slide has {n} bullets (TU allows at most 3)")
 
-    has_refs = any(sec.get("references") for sec in content["sections"])
-    if has_refs:
-        ref_slides = [s for s in slides
-                      if "references" in slide_title(s).lower()]
-        check("6d", bool(ref_slides), "References slide missing")
-        if ref_slides:
-            check("6d", "[1]" in slide_text(ref_slides[0]),
-                  "References slide not numbered IEEE-style ([1] ...)")
+    if any(sec.get("references") for sec in content["sections"]):
+        ref = [s for s in slides if "references" in slide_title(s).lower()]
+        check("7d", bool(ref), "References slide missing")
+        if ref:
+            check("7d", "[1]" in slide_text(ref[0]),
+                  "References slide is not numbered IEEE style ([1] ...)")
 
-    check("6d", "thank you" in slide_text(slides[-1]).lower(),
-          "closing Thank-You slide missing")
+    check("7d", "thank you" in slide_text(slides[-1]).lower(),
+          "closing Thank You slide missing")
 
-    # Every declared diagram/image must exist as a real picture. Custom
-    # "slides" arrays are measured against their own image/diagram specs;
-    # auto-derived decks against the content's diagram/image sections
-    # (the Gantt is rendered as an image too).
+    # ---- 7e: coverage of the report ---------------------------------------
     custom = content.get("slides")
+    chapters = [s["heading"] for s in content["sections"]
+                if s.get("heading") and int(s.get("level", 1)) == 1]
+    for ch in chapters:
+        key = short_title(ch)
+        head = key.split()[0] if key else ""
+        check("7e", any(head in t for t in titles),
+              f"the deck never presents report chapter {ch!r}; the slides "
+              f"must cover the report, not a subset of it")
+
     if custom:
-        n_expected = sum(1 for s in custom if s.get("diagram") or s.get("image"))
+        want_pics = sum(1 for s in custom if s.get("diagram") or s.get("image"))
+        want_tables = sum(1 for s in custom if s.get("table"))
     else:
-        n_expected = sum(1 for sec in content["sections"]
-                         if sec.get("diagram") or sec.get("image"))
-    n_pics = count_pictures(prs)
-    check("6d", n_pics >= n_expected,
-          f"deck has {n_pics} picture(s) but content declares {n_expected} "
-          f"diagram/image entries")
+        want_pics = sum(1 for s in content["sections"]
+                        if s.get("diagram") or s.get("image"))
+        want_tables = sum(1 for s in content["sections"] if s.get("table"))
+    check("7e", count(prs, "picture") >= want_pics,
+          f"deck has {count(prs, 'picture')} picture(s) but the report "
+          f"declares {want_pics} figure(s)")
+    check("7e", count(prs, "table") >= want_tables,
+          f"deck has {count(prs, 'table')} table(s) but the report declares "
+          f"{want_tables}")
+
+    # ---- 7e (cont): APA tables on slides -----------------------------------
+    for si, slide in enumerate(slides, start=1):
+        for shape in slide.shapes:
+            if not shape.has_table:
+                continue
+            tbl = shape.table
+            check("7e", tbl.first_row is False and tbl.horz_banding is False,
+                  f"slide {si}: table still uses PowerPoint's banded style; "
+                  f"an APA table has no emphasised header and no striping")
+            for row in tbl.rows:
+                for cell in row.cells:
+                    solid = cell._tc.findall(
+                        ".//{http://schemas.openxmlformats.org/drawingml/"
+                        "2006/main}solidFill")
+                    fill_solid = cell._tc.find(
+                        "{http://schemas.openxmlformats.org/drawingml/2006/"
+                        "main}tcPr/{http://schemas.openxmlformats.org/"
+                        "drawingml/2006/main}solidFill")
+                    check("7e", fill_solid is None,
+                          f"slide {si}: shaded table cell; APA tables are "
+                          f"unshaded")
+                    del solid
+
+    # ---- 7f: readability and prose ----------------------------------------
+    # A Contents list and an IEEE reference list are read off the slide, not
+    # spoken from it, so neither is held to the talking-slide limits.
+    LIST_SLIDES = ("contents", "references")
+    for si, slide in enumerate(slides, start=1):
+        title = slide_title(slide).lower()
+        bullets = bullet_lines(slide)
+        if not any(k in title for k in LIST_SLIDES):
+            check("7f", len(bullets) <= MAX_POINTS,
+                  f"slide {si} ({slide_title(slide)!r}) has {len(bullets)} "
+                  f"bullets (max {MAX_POINTS})")
+        for b in bullets:
+            if b.startswith("["):          # IEEE entry, quoted in full
+                continue
+            body = b.lstrip("• ").strip()
+            check("7f", len(body) <= MAX_CHARS,
+                  f"slide {si}: bullet is {len(body)} chars (max "
+                  f"{MAX_CHARS}), a slide is a headline not a paragraph: "
+                  f"{body[:70]!r}")
+        text = slide_text(slide)
+        title = slide_title(slide)
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            is_prose = line.strip() != title.strip() \
+                and not line.strip().startswith(("Figure ", "Table "))
+            for needle, reason in prose_rules.scan(line, prose=is_prose):
+                check("7f", False,
+                      f"slide {si}: {reason} in "
+                      f"\"{prose_rules.context(line, needle)}\"")
 
     # ---- report -----------------------------------------------------------
-    ok_all = True
-    for tag, label in [("6a", "Slide geometry (16:9)"),
-                       ("6b", "Typography (Times New Roman)"),
-                       ("6c", "Layout (shapes within slide bounds)"),
-                       ("6d", "Structure & stage rules")]:
+    ok = True
+    for tag, label in [("7a", "Slide geometry (16:9)"),
+                       ("7b", "Typography (Times New Roman)"),
+                       ("7c", "Layout (shapes within slide bounds)"),
+                       ("7d", "Structure and stage rules"),
+                       ("7e", "Coverage of the report"),
+                       ("7f", "Readability and prose (no dashes)")]:
         errs = [m for t, m in failures if t == tag]
         if errs:
-            ok_all = False
-            print(f"FAIL — Pass {tag}: {label}")
+            ok = False
+            print(f"FAIL  Pass {tag}: {label}")
             for e in errs[:20]:
-                print(f"   · {e}")
+                print(f"   . {e}")
             if len(errs) > 20:
-                print(f"   · … and {len(errs) - 20} more")
+                print(f"   . and {len(errs) - 20} more")
         else:
-            print(f"PASS — Pass {tag}: {label}")
-    print("RESULT:", "PASS 6 OK (Canva-importable deck)"
-          if ok_all else "PPTX VERIFICATION FAILED")
-    sys.exit(0 if ok_all else 1)
+            print(f"PASS  Pass {tag}: {label}")
+    print("RESULT:", "PASS 7 OK (Canva-importable deck)"
+          if ok else "PPTX VERIFICATION FAILED")
+    sys.exit(0 if ok else 1)
 
 
 if __name__ == "__main__":

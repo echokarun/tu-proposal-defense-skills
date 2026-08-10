@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Clean diagram renderer for TU defense documents.
 
-Renders flowchart, use-case, DFD level-0, ER, and Gantt diagrams from JSON
-specs to high-resolution PNGs with Times New Roman text (genuine TTF when
-installed; otherwise fontconfig's Times New Roman mapping — Liberation Serif,
-which is metrically and visually identical in print).
+Renders flowchart, use-case, DFD level-0, ER, software development model, and
+Gantt diagrams from JSON specs to high resolution PNGs with Times New Roman
+text (genuine TTF when installed, otherwise fontconfig's Times New Roman
+mapping, Liberation Serif, which is metrically and visually identical in
+print).
 
-Style contract: white background, black 1.3pt outlines, no axes/grid/ticks or
-any other chart artifact — only the diagram shapes, connectors, and labels.
+Style contract: white background, black 1.3pt outlines, no axes, grid, ticks
+or any other chart artifact. Only the diagram shapes, connectors, and labels.
+The Gantt keeps its period grid and legend, and the model figure is pure
+shapes.
 """
 
 import math
@@ -26,6 +29,8 @@ LW = 1.3
 FILL = "white"
 GANTT_PLANNED = "#4472C4"
 GANTT_DONE = "#70AD47"
+GANTT_PLANNED_DARK = "#2F4E85"   # increment span bar
+GANTT_DONE_DARK = "#4A7A30"
 
 
 def _resolve_font():
@@ -95,15 +100,19 @@ def _text(ax, x, y, s, size=10, bold=False, ha="center", va="center",
 
 
 def _wrap(s, width=18):
-    words, lines, cur = s.split(), [], ""
-    for w in words:
-        if len(cur) + len(w) + 1 > width and cur:
-            lines.append(cur)
-            cur = w
-        else:
-            cur = f"{cur} {w}".strip()
-    lines.append(cur)
-    return "\n".join(lines)
+    """Greedy wrap that keeps any line break the caller wrote deliberately."""
+    out = []
+    for para in str(s).split("\n"):
+        words, lines, cur = para.split(), [], ""
+        for w in words:
+            if len(cur) + len(w) + 1 > width and cur:
+                lines.append(cur)
+                cur = w
+            else:
+                cur = f"{cur} {w}".strip()
+        lines.append(cur)
+        out.extend(lines)
+    return "\n".join(out)
 
 
 def _arrow(ax, p1, p2, label=None, lsize=8.5, style="-|>", shrink=0,
@@ -228,7 +237,7 @@ def draw_flowchart(spec, path):
         if side == "right" or (rows <= 0 and not side):  # loop back
             _channel(e, cx + 1.9, +1)
         elif side == "left" or rows > 1:
-            # forward edge that skips rows — a straight arrow would cut
+            # forward edge that skips rows, a straight arrow would cut
             # through every node stacked between them (and drop its label
             # inside one), so detour down the left channel
             _channel(e, cx - 1.9, -1)
@@ -247,7 +256,7 @@ def draw_usecase(spec, path):
     H = max(n_uc * 0.75 + 1.2, len(actors) * 1.6 + 0.8, 4.0)
     W = 8.6
     fig, ax = _fig(W, H)
-    # system boundary — actors stay clear of it on both sides
+    # system boundary, actors stay clear of it on both sides
     bx, bw = 2.9, 3.4
     ax.add_patch(Rectangle((bx, 0.3), bw, H - 0.85, fc="none", ec=EDGE,
                            lw=LW, zorder=1))
@@ -368,36 +377,102 @@ def draw_er(spec, path):
 
 
 def draw_gantt(spec, path):
-    tasks = spec["tasks"]
+    """Project schedule.
+
+    Two shapes are accepted. The preferred one groups the work by increment
+    (or iteration), so the chart shows the lifecycle repeating inside each
+    delivery rather than running once across the whole project:
+
+        "increments": [{"name": "Increment 1: Login",
+                        "tasks": [{"name": "Requirements", ...}, ...]}, ...]
+
+    The legacy flat "tasks" list still renders, but a flat schedule of
+    Requirements then Design then Implementation then Testing is a waterfall
+    plan whatever the Methodology chapter claims, so check_content.py rejects
+    it whenever methodology_model is declared.
+    """
     periods = spec.get("periods", 12)
     n_periods = periods if isinstance(periods, int) else len(periods)
     labels = ([str(i) for i in range(1, n_periods + 1)]
               if isinstance(periods, int) else [str(x) for x in periods])
     unit = spec.get("unit", "Weeks")
-    fig = plt.figure(figsize=(7.6, 0.55 * len(tasks) + 1.3), dpi=DPI)
+
+    groups = spec.get("increments")
+    # rows top to bottom: (kind, label, start, end, done_until)
+    rows = []
+    if groups:
+        for grp in groups:
+            tasks = grp.get("tasks", [])
+            gs = min(int(t["start"]) for t in tasks)
+            ge = max(int(t["end"]) for t in tasks)
+            gd = max(int(t.get("done_until", 0)) for t in tasks)
+            rows.append(("group", grp.get("name", ""), gs, ge, gd))
+            for t in tasks:
+                rows.append(("task", "    " + t["name"], int(t["start"]),
+                             int(t["end"]), int(t.get("done_until", 0))))
+    else:
+        for t in spec["tasks"]:
+            rows.append(("task", t["name"], int(t["start"]), int(t["end"]),
+                         int(t.get("done_until", 0))))
+
+    n = len(rows)
+    # A schedule laid out for a portrait text column is nearly square, which
+    # wastes half of a 16:9 slide. The slide variant is wider and tighter.
+    wide = bool(spec.get("_slide"))
+    fs = 11 if wide else 9
+    fig = plt.figure(
+        figsize=(10.6 if wide else 6.6,
+                 (0.235 if wide else 0.23) * n + 1.25), dpi=DPI)
     ax = fig.add_subplot(111)
     any_done = False
-    for i, task in enumerate(reversed(tasks)):
-        start, end = task["start"] - 1, task["end"]
-        done_until = task.get("done_until", 0)
-        if done_until >= task["start"]:
+
+    # y = 0 at the bottom, so the first authored row must sit at the top
+    def y_of(i):
+        return n - 1 - i
+
+    # soft banding behind alternate increments, to read the groups apart
+    if groups:
+        band_start, band_i = None, 0
+        for i, (kind, *_rest) in enumerate(rows):
+            if kind == "group":
+                if band_start is not None and band_i % 2 == 1:
+                    ax.axhspan(y_of(i - 1) - 0.5, y_of(band_start) + 0.5,
+                               color="#F2F2F2", zorder=0)
+                band_start, band_i = i, band_i + 1
+        if band_start is not None and band_i % 2 == 1:
+            ax.axhspan(y_of(n - 1) - 0.5, y_of(band_start) + 0.5,
+                       color="#F2F2F2", zorder=0)
+
+    for i, (kind, _label, start, end, done_until) in enumerate(rows):
+        y = y_of(i)
+        x0, x1 = start - 1, end
+        h = 0.30 if kind == "group" else 0.52
+        fc_done, fc_plan = GANTT_DONE, GANTT_PLANNED
+        if kind == "group":
+            fc_done, fc_plan = GANTT_DONE_DARK, GANTT_PLANNED_DARK
+        if done_until >= start:
             any_done = True
-            ax.barh(i, done_until - start, left=start, height=0.55,
-                    color=GANTT_DONE, edgecolor=EDGE, lw=0.8)
+            ax.barh(y, done_until - x0, left=x0, height=h, color=fc_done,
+                    edgecolor=EDGE, lw=0.7, zorder=3)
             if end > done_until:
-                ax.barh(i, end - done_until, left=done_until, height=0.55,
-                        color=GANTT_PLANNED, edgecolor=EDGE, lw=0.8)
+                ax.barh(y, end - done_until, left=done_until, height=h,
+                        color=fc_plan, edgecolor=EDGE, lw=0.7, zorder=3)
         else:
-            ax.barh(i, end - start, left=start, height=0.55,
-                    color=GANTT_PLANNED, edgecolor=EDGE, lw=0.8)
-    ax.set_yticks(range(len(tasks)))
-    ax.set_yticklabels([t["name"] for t in reversed(tasks)],
-                       fontproperties=FONT, fontsize=10)
+            ax.barh(y, x1 - x0, left=x0, height=h, color=fc_plan,
+                    edgecolor=EDGE, lw=0.7, zorder=3)
+
+    ax.set_yticks(range(n))
+    ax.set_yticklabels([rows[n - 1 - i][1] for i in range(n)],
+                       fontproperties=FONT, fontsize=fs)
+    for tick, (kind, *_r) in zip(reversed(ax.get_yticklabels()), rows):
+        if kind == "group":
+            tick.set_fontproperties(FONT_BOLD)
+            tick.set_fontsize(fs + 0.5)
     ax.set_xticks(range(n_periods + 1))
-    ax.set_xticklabels([""] + labels, fontproperties=FONT, fontsize=9)
+    ax.set_xticklabels([""] + labels, fontproperties=FONT, fontsize=fs)
     ax.set_xlim(0, n_periods)
-    ax.set_ylim(-0.6, len(tasks) - 0.4)
-    ax.set_xlabel(unit, fontproperties=FONT, fontsize=10)
+    ax.set_ylim(-0.7, n - 0.3)
+    ax.set_xlabel(unit, fontproperties=FONT, fontsize=fs + 1)
     ax.grid(axis="x", color="#BBBBBB", lw=0.6)
     ax.set_axisbelow(True)
     for spine in ("top", "right"):
@@ -405,19 +480,162 @@ def draw_gantt(spec, path):
     for spine in ("left", "bottom"):
         ax.spines[spine].set_color(EDGE)
     ax.tick_params(length=0)
+
     handles = [Rectangle((0, 0), 1, 1, fc=GANTT_PLANNED, ec=EDGE, lw=0.8)]
     names = ["Planned"]
     if any_done:
         handles.insert(0, Rectangle((0, 0), 1, 1, fc=GANTT_DONE, ec=EDGE,
                                     lw=0.8))
         names.insert(0, "Completed")
+    if groups:
+        handles.append(Rectangle((0, 0), 1, 1, fc=GANTT_PLANNED_DARK, ec=EDGE,
+                                 lw=0.8))
+        names.append(f"{'Increment' if 'ncrement' in rows[0][1] else 'Cycle'} "
+                     f"span")
     leg = ax.legend(handles, names, loc="upper center",
-                    bbox_to_anchor=(0.5, -0.18), ncol=2, frameon=False)
+                    bbox_to_anchor=(0.5, -0.55 / (0.235 * n + 1.25) - 0.06),
+                    ncol=len(names), frameon=False)
     for t in leg.get_texts():
         t.set_fontproperties(FONT)
-        t.set_fontsize(9)
+        t.set_fontsize(fs)
     fig.tight_layout()
     _save(fig, path)
+
+
+# ------------------------------------------------- software development model
+
+DEFAULT_INC_PHASES = ["Requirements", "Design", "Implementation", "Testing"]
+DEFAULT_ITER_PHASES = ["Planning", "Requirements", "Design", "Implementation",
+                       "Testing", "Evaluation"]
+
+
+def _model_incremental(spec, path):
+    """Each increment repeats the whole lifecycle and delivers running software.
+
+    This is the figure that stops a reader mistaking the project for a
+    waterfall: the phase boxes appear once per increment, not once in total,
+    and every column ends in something that runs. Increments read left to
+    right, and each delivery adds to the one before it.
+
+    Authored at its printed width (5.9in of a 5.77in text column, so the
+    builder scales it by roughly 1.0), which keeps the label point sizes below
+    honest instead of shrinking to nothing on the page.
+    """
+    phases = spec.get("phases") or DEFAULT_INC_PHASES
+    incs = spec["increments"]
+    n, m = len(incs), len(phases)
+
+    # _save pads the tight bbox by 0.15in on each side, so lay the content
+    # out 0.3in narrower than the width the document will insert it at. That
+    # keeps the scale factor at ~1.0 and the point sizes below honest.
+    W = float(spec.get("width_in", 5.77)) - 0.30
+    # Point sizes track the width, but capped: past about 1.35x the figure
+    # grows taller as fast as it grows wider and stops filling the slide.
+    fs = min(W / 5.47, 1.35)
+    col_w = (W - 0.24) / n
+    bw = col_w - 0.18
+    bh, vgap = 0.40 * fs, 0.17 * fs
+    # Wrap widths are measured against the box in *unscaled* inches, because
+    # the font grows with fs too. Wrapping on the scaled width would let each
+    # line hold more characters at a larger size, and the text would spill.
+    bwu = bw / fs
+    head_wrap = max(12, int(bwu * 15))
+    phase_wrap = max(9, int(bwu * 13))
+    del_wrap = max(11, int(bwu * 15))
+
+    heads = [_wrap(inc.get("name", f"Increment {i + 1}"), head_wrap)
+             for i, inc in enumerate(incs)]
+    dels = [_wrap("Working software\n" + inc["delivers"] if inc.get("delivers")
+                  else "Working software", del_wrap) for inc in incs]
+
+    def block_h(texts, pt):
+        """Height a wrapped label needs, in figure inches."""
+        rows = max(t.count("\n") + 1 for t in texts)
+        return rows * pt * fs * 1.30 / 72
+
+    head_h = block_h(heads, 7.5) + 0.10 * fs
+    del_h = block_h(dels, 6.5) + 0.18 * fs
+    H = (0.30 + head_h + m * bh + (m - 1) * vgap + 0.26 * fs + del_h
+         + 0.42) * 1.0
+
+    fig, ax = _fig(W, H)
+    _text(ax, W / 2, H - 0.14, spec.get(
+        "heading", "Every increment repeats the full lifecycle and delivers a "
+                   "working subset of the system"), size=7.5 * fs)
+
+    y_head = H - 0.34 - head_h / 2
+    y_first = H - 0.34 - head_h - bh / 2
+    y_del = y_first - (m - 1) * (bh + vgap) - bh / 2 - 0.26 * fs - del_h / 2
+
+    for i, inc in enumerate(incs):
+        cx = 0.12 + col_w / 2 + i * col_w
+        _text(ax, cx, y_head, heads[i], size=7.5 * fs, bold=True)
+        for j, phase in enumerate(phases):
+            cy = y_first - j * (bh + vgap)
+            _rect(ax, cx, cy, bw, bh, _wrap(phase, phase_wrap), size=6.8 * fs)
+            if j:
+                _arrow(ax, (cx, cy + bh / 2 + vgap), (cx, cy + bh / 2))
+        last_y = y_first - (m - 1) * (bh + vgap) - bh / 2
+        _arrow(ax, (cx, last_y), (cx, y_del + del_h / 2))
+        _rect(ax, cx, y_del, bw, del_h, dels[i], size=6.5 * fs, rounded=True)
+        if i:
+            _arrow(ax, (cx - col_w + bw / 2, y_del), (cx - bw / 2, y_del))
+            _text(ax, cx - col_w / 2, y_del + del_h / 2 + 0.09 * fs,
+                  "adds to", size=6.5 * fs)
+    _save(fig, path)
+
+
+def _model_iterative(spec, path):
+    """One lifecycle walked repeatedly, each pass refining the whole system."""
+    phases = spec.get("phases") or DEFAULT_ITER_PHASES
+    m = len(phases)
+    W = float(spec.get("width_in", 5.77)) - 0.30
+    fs = min(W / 5.47, 1.35)
+    bw, bh = 1.34 * fs, 0.46 * fs
+    Rx, Ry = (W - bw) / 2 - 0.12, 1.18
+    H = 2 * Ry + bh + 0.94
+    fig, ax = _fig(W, H)
+    cx, cy = W / 2, H / 2 - 0.10
+
+    _text(ax, W / 2, H - 0.14, spec.get(
+        "heading", "One lifecycle walked repeatedly, each pass refining the "
+                   "whole system"), size=7.5 * fs)
+
+    pos = []
+    for j in range(m):
+        a = math.pi / 2 - 2 * math.pi * j / m          # clockwise from the top
+        px, py = cx + Rx * math.cos(a), cy + Ry * math.sin(a)
+        pos.append((px, py))
+        _rect(ax, px, py, bw, bh, _wrap(phases[j], 15), size=6.8 * fs)
+
+    for j in range(m):
+        (x1, y1), (x2, y2) = pos[j], pos[(j + 1) % m]
+        ax.add_patch(FancyArrowPatch(
+            (x1, y1), (x2, y2), arrowstyle="-|>", mutation_scale=11, lw=LW,
+            color=EDGE, shrinkA=32, shrinkB=32,
+            connectionstyle="arc3,rad=-0.20", zorder=1))
+
+    iters = spec.get("iterations")
+    center = "Iterations" if not iters else f"Iteration 1\nto {iters}"
+    _ellipse(ax, cx, cy, 1.34 * fs, 0.68 * fs, center, size=8 * fs)
+
+    # A box hanging off the ring would either cross the phase boxes or push
+    # the whole figure wider than the text column, so the cumulative outcome
+    # is stated on its own line under the cycle instead.
+    _text(ax, W / 2, 0.16,
+          spec.get("outcome", "Every iteration produces a refined version of "
+                              "the whole system"), size=7.5 * fs)
+    _save(fig, path)
+
+
+def draw_model(spec, path):
+    kind = spec.get("model")
+    if kind == "incremental":
+        return _model_incremental(spec, path)
+    if kind == "iterative":
+        return _model_iterative(spec, path)
+    raise ValueError('model diagram needs "model": "incremental" or '
+                     '"iterative" (got %r)' % (kind,))
 
 
 RENDERERS = {
@@ -426,13 +644,26 @@ RENDERERS = {
     "dfd0": draw_dfd0,
     "er": draw_er,
     "gantt": draw_gantt,
+    "model": draw_model,
 }
 
 
-def render(spec, path):
+def render(spec, path, target="doc"):
+    """Render `spec` to `path`.
+
+    target="doc" lays the figure out for the A4 text column; target="slide"
+    widens the layout driven figures (the model and the Gantt) so they fill a
+    16:9 slide instead of sitting in the middle of it. The shape-driven
+    figures have a natural aspect and are rendered the same either way.
+    """
     kind = spec["type"]
     if kind not in RENDERERS:
         raise ValueError(f"unknown diagram type {kind!r} "
                          f"(known: {sorted(RENDERERS)})")
+    if target == "slide":
+        spec = dict(spec)
+        spec["_slide"] = True
+        if kind == "model":
+            spec["width_in"] = float(spec.get("slide_width_in", 10.2))
     RENDERERS[kind](spec, path)
     return path
