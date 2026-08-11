@@ -8,10 +8,15 @@ real selectable/editable text (Canva maps it back to its own Times New Roman
 on import) and diagrams remain discrete image objects Canva can select, move,
 and replace.
 
+That Canva mapping is by font *name*, so before converting we make sure the
+machine actually has a font called "Times New Roman" for LibreOffice to resolve
+to. Without it fontconfig substitutes Liberation Serif, the PDF advertises
+"LiberationSerif", and Canva falls back to IBM Plex Sans. See times_font.py.
+
 PDF verification (Pass 6):
   - output exists and has pages
   - page size is A4 (595.3 x 841.9 pt)
-  - fonts used are Times/serif family only, and embedded
+  - every font is *named* Times New Roman, and is embedded
   - image (diagram) objects survived the conversion
 """
 
@@ -20,6 +25,9 @@ import re
 import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import times_font
 
 
 def run(cmd, **kw):
@@ -32,6 +40,10 @@ def export(docx_path, pdf_path=None):
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
     if not soffice:
         sys.exit("LibreOffice not found, needed for PDF export")
+    # Must run before the conversion: this is what decides whether the PDF says
+    # "TimesNewRomanPSMT" or "LiberationSerif", and only the first survives a
+    # Canva import as a serif.
+    times_font.ensure(verbose=False)
     # EmbedStandardFonts makes Times embed too => portable + Canva-safe.
     filt = ("pdf:writer_pdf_Export:"
             '{"EmbedStandardFonts":{"type":"boolean","value":"true"}}')
@@ -90,6 +102,32 @@ def verify_toc(pdf_path, content_path, failures):
                         f"pages (offsets {sorted(offsets)})")
 
 
+def verify_figures(pdf_path, pages_text, failures):
+    """Every figure caption must sit on the same page as its figure.
+
+    A tall image can fill a page to the point where it and its caption no
+    longer fit together, and Word's keep_with_next is then simply dropped: the
+    caption lands alone at the top of the next page, naming a figure the reader
+    has to turn back to see. build_docx caps figure height to prevent it, and
+    this is the check that the cap was actually enough. Only the rendered PDF
+    can answer that, because it depends on where the text happened to break.
+    """
+    img_pages = set()
+    for line in run(["pdfimages", "-list", pdf_path]).stdout.splitlines()[2:]:
+        parts = line.split()
+        if parts and parts[0].isdigit():
+            img_pages.add(int(parts[0]))
+    for i, text in enumerate(pages_text, start=1):
+        for m in re.finditer(r"^(Figure \d+):", text, re.M):
+            # "[Insert ... here]" is the placeholder frame, which is a table
+            # rather than an image object, so it has no page in img_pages.
+            if i not in img_pages and "[Insert " not in text:
+                failures.append(
+                    f"{m.group(1)} caption is on page {i} but its figure is "
+                    f"not; the pair was split across a page break. Reduce "
+                    f"MAX_FIGURE_H_IN in build_docx.py or shorten the caption.")
+
+
 def verify(pdf_path, content_path=None):
     failures = []
     info = run(["pdfinfo", pdf_path]).stdout
@@ -101,35 +139,27 @@ def verify(pdf_path, content_path=None):
     if not (594 < w < 596.5 and 840.5 < h < 843):
         failures.append(f"page size {w}x{h}pt is not A4 (595.3x841.9)")
 
-    fonts_out = run(["pdffonts", pdf_path]).stdout
-    font_lines = [l for l in fonts_out.splitlines()[2:] if l.strip()]
-    for line in font_lines:
-        name = line.split()[0]
-        base = name.split("+")[-1]
-        if not re.search(r"(Times|Liberation ?Serif|Tinos|Nimbus ?Roman|"
-                         r"ThorndaleAMT)", base, re.I):
-            failures.append(f"non-Times font in PDF: {base}")
-        emb_col = line[re.search(r"emb", fonts_out.splitlines()[0]).start():]
-        if emb_col.split()[0] != "yes":
-            failures.append(f"font not embedded: {base}")
-    if not font_lines:
-        failures.append("no fonts reported by pdffonts")
+    n_fonts = times_font.check_pdf_fonts(pdf_path, failures, "report PDF")
 
     images = run(["pdfimages", "-list", pdf_path]).stdout
     n_images = len([l for l in images.splitlines()[2:] if l.strip()])
+
+    pages_text = [run(["pdftotext", "-f", str(p), "-l", str(p), pdf_path,
+                       "-"]).stdout for p in range(1, pages + 1)]
+    verify_figures(pdf_path, pages_text, failures)
 
     if content_path:
         verify_toc(pdf_path, content_path, failures)
 
     print(f"PDF: {pages} pages, page size {w:.1f}x{h:.1f}pt, "
-          f"{len(font_lines)} font(s), {n_images} image object(s)")
+          f"{n_fonts} font(s), {n_images} image object(s)")
     if failures:
-        print("FAIL  Pass 6: PDF export (A4, embedded Times, images, TOC)")
+        print("FAIL  Pass 6: PDF export (A4, Times, figures, TOC)")
         for f in failures:
             print(f"   . {f}")
         sys.exit(1)
-    print("PASS  Pass 6: PDF export (A4, embedded Times fonts, accurate "
-          "TOC, Canva-importable)")
+    print("PASS  Pass 6: PDF export (A4, embedded Times New Roman fonts, "
+          "captions with their figures, accurate TOC, Canva-importable)")
     return n_images
 
 

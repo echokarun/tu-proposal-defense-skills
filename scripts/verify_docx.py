@@ -354,7 +354,7 @@ def main(docx_path, content_path):
     check(4, "[1]" in all_doc_text, "references not rendered with [n] numbering")
 
     # ---- APA 7 tables ----
-    # Head: "Table N" bold on its own line, then the italic title, both flush
+    # Head: "Table N" bold on its own line, then the roman title, both flush
     # left. Body: horizontal rules only, no grid, no shading. The legacy
     # shaded Gantt table is a chart rather than a data table and is exempt.
     import re as _re
@@ -377,8 +377,10 @@ def main(docx_path, content_path):
               f"APA table title line missing under {head_p.text!r} "
               f"(expected {titles[k]!r})")
         if title_p is not None and title_p.text.strip() == titles[k]:
-            check(4, all(r.font.italic for r in title_p.runs if r.text.strip()),
-                  f"APA table title {titles[k]!r} must be italic")
+            check(4, not any(r.font.italic
+                             for r in title_p.runs if r.text.strip()),
+                  f"APA table title {titles[k]!r} must not be italic; no "
+                  f"caption in this report is italic, tables included")
             check(4, title_p.paragraph_format.alignment
                   == WD_ALIGN_PARAGRAPH.LEFT,
                   f"APA table title {titles[k]!r} is not flush left")

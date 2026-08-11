@@ -5,12 +5,21 @@
   "defense_type": "proposal",        // "proposal" | "mid" | "progress" | "final"  (required)
   "methodology_model": "incremental", // "incremental" | "iterative"  (REQUIRED)
   "toc": true,                        // optional; default true, auto-generated TABLE OF CONTENTS
-  "chapter_page_breaks": false,       // optional; default true for progress/final, false otherwise
+  "chapter_page_breaks": true,        // optional; default TRUE for every stage. Each level-1
+                                      //   heading opens a new page. Set false only to pack
+                                      //   chapters onto shared pages.
   "cover": {                          // all strings; use "[Bracketed]" placeholders if unknown
     "university": "Tribhuvan University",
     "faculty": "Faculty of Humanities and Social Science",  // optional line under university
     "college": "VS International College",    // optional; otherwise read out of submitted_to
-    "logo": "tu-logo.png",                    // optional, a logo the USER provides
+    "logo": "assets/tu_logo.png",             // optional, a logo the USER provides. Placed
+                                              //   centered at the very top of the cover, 1.2in
+                                              //   wide (height follows the image's aspect).
+                                              //   Relative paths resolve against the content
+                                              //   JSON's directory, so "assets/..." is the
+                                              //   normal form. A path that does not exist is
+                                              //   a hard build error, not a skipped logo.
+                                              //   Omit the key entirely for no logo.
     "report_label": "A Project Proposal Report\nOn",  // optional, auto-set from defense_type
     "title": "Smart Attendance Management System",
     "subtitle": "A Web-Based Attendance Management System",  // optional italic line
@@ -178,7 +187,29 @@ automatically.
                  "attributes": ["teacher_id", "name", "email"]} ],   // 6 attributes max each
   "relationships": [ {"from": "Teacher", "to": "Class", "label": "takes",
                       "cardinality": "1:N"} ] }   // between adjacent entities
+
+// type: "mockup" -- wireframe of one screen, for Work Completed / Implementation
+{ "type": "mockup", "caption": "Product Catalog Wireframe of the Storefront",
+  "brand": "ShopNepal",                        // the name in the site header
+  "url": "shopnepal.com.np/products",          // shown in the address bar
+  "nav": ["Home", "Products", "Cart"],         // right aligned header links
+  "search": "Search products",                 // omit for a screen with no search
+  "sidebar": {"title": "Filters",              // omit for a full width screen
+              "items": ["Category", "Price range", "In stock"]},
+  "section": "All Products",                   // heading above the grid
+  "columns": 3,                                // 2, 3 or 4
+  "cards": [ {"title": "Product name",
+              "lines": ["Rs. 1,200", "Add to Cart"]} ] }   // 2 lines max per card
 ```
+
+A `mockup` is line art, not a screenshot: black and grey on white, so it
+photocopies cleanly, and so it stays honest about being a design rather than
+claiming a screen that is already running. Use it wherever the report has to
+show what is being built. At a mid defense the panel wants evidence the
+interface has been thought through, and one wireframe answers that faster than a
+paragraph of description does. The same figure is what the code gets written
+against afterwards, so draw the screen actually intended: 6 to 8 cards, at most
+5 sidebar items, 4 nav links. Beyond that the card text crowds.
 
 Keep diagrams modest: at most 8 flowchart nodes, 7 use cases, 4 DFD entities, 4
 ER entities with 6 attributes each, 6 increments with 5 tasks each. Beyond that

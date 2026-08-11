@@ -22,10 +22,16 @@ Steps, and the pass each one runs:
   7. verify_pptx.py, Pass 7. 16:9, all Times New Roman, shapes in bounds,
      stage rules, coverage of every chapter and figure, readable bullets,
      no dashes.
+  8. export_slides_pdf.py, Pass 8. The deck as a slide-formatted PDF, one
+     landscape 16:9 page per slide, then read back with pdftotext -bbox to
+     check where every word actually rendered. Pass 7 can only measure the
+     height a shape was declared with, so a table whose rows grew to fit
+     wrapped text passes Pass 7 and still prints over the footer; this pass
+     is the one that sees it.
 
-Outputs: "<Output Name>.pdf" (present, or import into Canva),
-"<Output Name>.pptx" (defense slides) and "<Output Name>.docx" (editable
-source). Exits non-zero if any pass fails.
+Outputs: "<Output Name>.pdf" (the report), "<Output Name>.pptx" (the deck),
+"<Output Name> Slides.pdf" (the deck as a PDF, for presenting anywhere) and
+"<Output Name>.docx" (editable source). Exits non-zero if any pass fails.
 """
 
 import json
@@ -37,6 +43,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_docx
 import export_pdf
+import export_slides_pdf
+import times_font
 
 
 def pdf_page_texts(pdf_path):
@@ -90,8 +98,16 @@ def main(content_path, out_base, with_pptx=True):
     out_docx = out_base + ".docx"
     out_pdf = out_base + ".pdf"
     out_pptx = out_base + ".pptx"
+    out_slides_pdf = out_base + " Slides.pdf"
     scripts = os.path.dirname(os.path.abspath(__file__))
-    total = 8 if with_pptx else 6
+    total = 9 if with_pptx else 6
+
+    # Before anything is built: the .docx and .pptx ask for "Times New Roman",
+    # but LibreOffice has to have a font by that name to resolve it against or
+    # it substitutes Liberation Serif, and the PDF then tells Canva a name
+    # Canva does not know. Reported here rather than inside the exporters so
+    # the run says once, up front, which faces the output will carry.
+    times_font.ensure()
 
     print(f"[1/{total}] check content (Pass 0)", flush=True)
     r = subprocess.run([sys.executable,
@@ -141,10 +157,23 @@ def main(content_path, out_base, with_pptx=True):
         if r.returncode != 0:
             sys.exit("pptx verification failed, fix the content JSON")
 
+        print(f"[9/{total}] export and verify slide PDF (Pass 8)", flush=True)
+        report_size = os.path.getsize(produced)
+        slides_pdf = export_slides_pdf.export(out_pptx, out_slides_pdf)
+        export_slides_pdf.verify(slides_pdf, out_pptx)
+        # A converter names its output after its input, so a deck and a report
+        # sharing a basename can end with the deck's PDF sitting where the
+        # report's was. Cheap to assert, silent and total if it ever happens.
+        if not os.path.exists(produced) \
+                or os.path.getsize(produced) != report_size:
+            sys.exit(f"the report PDF was overwritten while exporting the "
+                     f"slide PDF: {produced}")
+
     print(f"\nDeliverables:\n  {produced}   (report, present or import into "
           f"Canva)")
     if with_pptx:
         print(f"  {out_pptx}   (defense slides, present or import into Canva)")
+        print(f"  {slides_pdf}   (the same deck as a PDF, one slide per page)")
     print(f"  {out_docx}   (editable source, only needed for manual edits)")
 
 

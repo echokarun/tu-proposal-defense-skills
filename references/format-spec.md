@@ -28,6 +28,14 @@ Every rule here is enforced programmatically by `scripts/build_docx.py` and
   levels, cover page, tables, the Gantt chart, figure and table captions, bullet
   lists, references, and footer page numbers. This includes the `w:eastAsia` and
   `w:cs` font slots so that no renderer substitutes another face.
+- Naming the font in the file is necessary but not sufficient. LibreOffice has to
+  resolve that name against an *installed* font when it exports the PDF, and if
+  none exists fontconfig substitutes Liberation Serif, which is metrically
+  identical but exports under its own name. Canva maps imported PDF text by font
+  name and falls back to IBM Plex Sans for names it does not know, so the export
+  turns sans serif. `scripts/times_font.py` guarantees an installed family named
+  Times New Roman before either conversion runs; Passes 6 and 8b reject any PDF
+  whose fonts are named anything else.
 - Sizes and alignment:
 
 | Element | Size | Weight | Alignment |
@@ -83,8 +91,12 @@ Every rule here is enforced programmatically by `scripts/build_docx.py` and
 - **Tables: APA 7 style.** This is the one place the document departs from
   the plain TU grid, because APA is what the department asks for on tables:
   - Head above the table, flush left, on two lines: `Table <n>` in **bold**,
-    then the title in *italics* in title case. Not the old centered
+    then the title in **roman** title case. Not the old centered
     `Table 1: ...` single line.
+  - The roman title is a deliberate deviation from APA 7, which italicises it.
+    **No caption anywhere in the report is italic**, tables included, so table
+    heads match the figure captions and the whole document reads one way.
+    Pass 4 fails an italic table title.
   - **Horizontal rules only**: one above the column headings, one below them,
     one under the last body row. **No vertical rules anywhere**, no full grid,
     no shading, no zebra banding.
@@ -131,20 +143,23 @@ Every rule here is enforced programmatically by `scripts/build_docx.py` and
   for the deck, because a figure shaped for a portrait text column wastes half
   of a 16:9 slide. The shape-driven diagrams have a natural aspect and render
   the same either way.
-- Diagram label font: genuine Times New Roman when installed, otherwise
-  fontconfig's Times New Roman mapping (Liberation Serif, metrically and
-  visually identical in print). Installing `ttf-mscorefonts-installer` upgrades
-  every diagram to genuine TNR automatically.
+- Diagram label font: genuine Times New Roman when installed, otherwise the
+  metric-compatible family `scripts/times_font.py` provisions under that name.
+  Labels are rasterised into the PNG, so unlike the PDF text layer they carry no
+  font name into Canva and are safe either way. Installing
+  `ttf-mscorefonts-installer` upgrades every diagram to genuine TNR
+  automatically.
 - Gantt colors: planned `#4472C4` (blue), completed `#70AD47` (green), with
   darker variants for the increment span bar.
 
 ## PDF deliverable
 - Exported from the verified .docx by `scripts/export_pdf.py` (LibreOffice,
-  `EmbedStandardFonts=true`), then verified: A4 (595.3 x 841.9 pt), Times-family
-  fonts only and embedded, diagram images intact, and every TOC page number
-  agreeing with where its heading actually lands.
-- Canva-ready: text imports as editable text (mapped to Canva's Times New
-  Roman); each diagram imports as a discrete selectable image.
+  `EmbedStandardFonts=true`), then verified: A4 (595.3 x 841.9 pt), every font
+  embedded **and named `TimesNewRoman...`**, diagram images intact, and every TOC
+  page number agreeing with where its heading actually lands.
+- Canva-ready: text imports as editable text and maps to Canva's own Times New
+  Roman, which is what the font-name check exists to guarantee; each diagram
+  imports as a discrete selectable image.
 
 ## PPTX deck (Pass 7, enforced by `scripts/verify_pptx.py`)
 - Built only by `scripts/build_pptx.py`, from the **same content JSON** as the
@@ -170,7 +185,7 @@ Every rule here is enforced programmatically by `scripts/build_docx.py` and
 - Figures appear as the same rendered PNGs as the report, re-rendered wide,
   centered in the content area with the report's figure caption below. Tables
   appear as real pptx tables in the **same APA form as the report**: the bold
-  `Table N` head and italic title flush left, horizontal rules only, no fill
+  `Table N` head and roman title flush left, horizontal rules only, no fill
   and no banding (PowerPoint's default table style is replaced with "No Style,
   No Grid" so the theme stops contributing borders).
 - Stage rules mirror the report: a `mid` deck has Work Completed, Problems

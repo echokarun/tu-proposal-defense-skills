@@ -37,6 +37,14 @@ SIZE_SUBHEAD = 14     # level-2 headings + cover institution lines
 SIZE_BODY = 12        # body, level-3+ headings, tables, captions, page numbers
 LINE_SPACING = 1.5
 USABLE_WIDTH_IN = 5.77   # A4 width 8.27" minus 1.5" + 1" margins
+
+# A4 height 11.69" minus 1" top + 1" bottom leaves a 9.69" text column. A figure
+# is allowed most of it but not all: keep_with_next can only hold an image and
+# its caption together if the pair actually fits on one page, and a taller
+# figure silently defeats it, which is how a caption ends up orphaned at the top
+# of the next page. The 1.29" held back covers a two-line caption at 12pt/1.5
+# (0.5") plus the paragraph spacing around the pair, with room to spare.
+MAX_FIGURE_H_IN = 8.4
 GANTT_PLANNED = "4472C4"   # blue
 GANTT_DONE = "70AD47"      # green
 
@@ -90,9 +98,15 @@ def heading(doc, text, level):
     size = SIZE_TITLE if level == 1 else SIZE_SUBHEAD if level == 2 else SIZE_BODY
     align = (WD_ALIGN_PARAGRAPH.CENTER if level == 1
              else WD_ALIGN_PARAGRAPH.LEFT)
-    return para(doc, text, size=size, bold=True, align=align,
-                space_before=12 if level == 1 else 6,
-                space_after=10 if level == 1 else 6)
+    p = para(doc, text, size=size, bold=True, align=align,
+             space_before=12 if level == 1 else 6,
+             space_after=10 if level == 1 else 6)
+    # A heading stranded alone at the foot of a page, with the section it names
+    # starting overleaf, is the same defect as an orphaned figure caption and
+    # reads just as badly. Bind it to the paragraph that follows.
+    p.paragraph_format.keep_with_next = True
+    p.paragraph_format.keep_together = True
+    return p
 
 
 def page_break(doc):
@@ -144,8 +158,13 @@ class Counters:
 
 def add_caption(doc, kind, n, text):
     label = f"{kind} {n}: {text}"
-    return para(doc, label, size=SIZE_BODY, align=WD_ALIGN_PARAGRAPH.CENTER,
-                space_before=4, space_after=10)
+    p = para(doc, label, size=SIZE_BODY, align=WD_ALIGN_PARAGRAPH.CENTER,
+             space_before=4, space_after=10)
+    # A caption must not be the one line that wraps to the next page, and it
+    # must not be split down the middle either. Its figure carries
+    # keep_with_next (see add_image); this is the other half of the pair.
+    p.paragraph_format.keep_together = True
+    return p
 
 
 # ------------------------------------------------------------- APA 7 tables
@@ -188,20 +207,24 @@ def apa_header_rule(cell):
 
 
 def add_apa_caption(doc, n, title):
-    """APA 7 table head: the number on its own line, then the italic title.
+    """APA 7 table head: the number on its own line, then the title.
 
         Table 1
         Module Completion Status as of the Mid-Term Defense
 
     Both flush left, above the table. This replaces the centered
     "Table 1: ..." single line, which is not an APA form.
+
+    The title is roman, not the italic APA 7 asks for, so that no caption
+    anywhere in the report is italic and tables match the figure captions.
+    That is a deliberate house deviation from APA toward the IEEE look.
     """
     # keep_with_next on both lines, or Word happily leaves "Table 1" alone at
     # the foot of a page with its table overleaf
     head = para(doc, f"Table {n}", size=SIZE_BODY, bold=True,
                 align=WD_ALIGN_PARAGRAPH.LEFT, space_before=10, space_after=0)
     head.paragraph_format.keep_with_next = True
-    sub = para(doc, title, size=SIZE_BODY, italic=True,
+    sub = para(doc, title, size=SIZE_BODY,
                align=WD_ALIGN_PARAGRAPH.LEFT, space_before=0, space_after=6)
     sub.paragraph_format.keep_with_next = True
 
@@ -243,9 +266,19 @@ def add_image(doc, spec, counters, base_dir):
     p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p.paragraph_format.space_before = Pt(6)
     p.paragraph_format.space_after = Pt(0)
+    # Without this the image fills the foot of a page and its caption is pushed
+    # alone to the top of the next one, orphaned from the figure it names.
+    p.paragraph_format.keep_with_next = True
     run = p.add_run()
     set_run_font(run)
-    run.add_picture(path, width=width)
+    pic = run.add_picture(path, width=width)
+    # A tall figure scaled purely on width can outgrow the text column, and then
+    # no amount of keep_with_next will hold its caption beside it. Scale on
+    # height instead when that happens; the aspect ratio is preserved.
+    max_h = Inches(MAX_FIGURE_H_IN)
+    if pic.height > max_h:
+        pic.width = int(pic.width * max_h / pic.height)
+        pic.height = max_h
     counters.figure += 1
     add_caption(doc, "Figure", counters.figure, spec["caption"])
 
@@ -264,6 +297,8 @@ def add_placeholder(doc, caption, counters):
     p.paragraph_format.space_before = Pt(90)
     set_run_font(p.add_run(f"[Insert {caption} here]"), size=SIZE_BODY,
                  italic=True, color="808080")
+    # Same orphan risk as a real figure: hold the frame and its caption together.
+    p.paragraph_format.keep_with_next = True
     counters.figure += 1
     add_caption(doc, "Figure", counters.figure, caption)
 
@@ -431,13 +466,20 @@ def add_cover(doc, cover, defense_type, base_dir):
     logo = cover.get("logo")
     if logo:
         path = logo if os.path.isabs(logo) else os.path.join(base_dir, logo)
-        if os.path.exists(path):
-            p = doc.add_paragraph()
-            p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p.paragraph_format.space_before = Pt(12)
-            run = p.add_run()
-            set_run_font(run)
-            run.add_picture(path, width=Inches(1.2))
+        # Asking for a logo and getting none is always a mistake, and a cover
+        # page with a silently missing crest looks merely plain rather than
+        # broken, so nobody notices until it is printed. Fail instead.
+        if not os.path.exists(path):
+            raise SystemExit(
+                f"cover.logo points at {logo!r}, which does not exist "
+                f"(resolved to {path}). Relative paths resolve against the "
+                f"content JSON's directory.")
+        p = doc.add_paragraph()
+        p.paragraph_format.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_before = Pt(12)
+        run = p.add_run()
+        set_run_font(run)
+        run.add_picture(path, width=Inches(1.2))
     cline(cover.get("university", "Tribhuvan University"),
           size=SIZE_SUBHEAD, bold=True, before=0 if logo else 30)
     if cover.get("faculty"):
@@ -542,12 +584,13 @@ def build(content_path, out_path, toc_map_path=None):
     # the number format changes)
 
     counters = Counters()
-    # Chapter-based reports open every chapter on a fresh page, matching the
-    # TU reference reports. Defense-style proposal/mid documents have short
-    # chapters, so forcing breaks there would hand in a stack of half-empty
-    # pages; opt in per document if the college wants it anyway.
-    chapter_breaks = content.get("chapter_page_breaks",
-                                 defense_type in ("progress", "final"))
+    # Every chapter opens on a fresh page, in every stage. A level-1 heading
+    # landing two thirds down a page, with three lines of the previous chapter
+    # above it, is the single most obvious way a report reads as unformatted,
+    # and it is what both the TU reference reports and IEEE-style submissions
+    # avoid. The trailing white space at the foot of the previous page is the
+    # intended cost, not a defect. Set false explicitly to pack the pages.
+    chapter_breaks = content.get("chapter_page_breaks", True)
     first_chapter = True
     for idx, sec in enumerate(content["sections"]):
         if sec.get("heading"):

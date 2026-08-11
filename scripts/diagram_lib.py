@@ -628,6 +628,137 @@ def _model_iterative(spec, path):
     _save(fig, path)
 
 
+def draw_mockup(spec, path):
+    """A wireframe of one screen of the system, for the Work Completed section.
+
+    A mid defense is judged partly on whether anything has actually been
+    built, and a panel reads one picture of the interface faster than a page
+    describing it. When the screen exists, this is what it looks like; when
+    the increment is still in progress, this is the agreed target the code is
+    written against, which is why the same figure serves the report, the deck,
+    and later the implementation.
+
+    Deliberately line art rather than a colour screenshot: it prints on a
+    departmental photocopier, it stays honest about what is a mock and what is
+    shipped, and it survives being redrawn as the real screen lands.
+
+    Spec:
+      {"type": "mockup", "screen": "Product Catalog",
+       "url": "shopnepal.com.np/products", "brand": "ShopNepal",
+       "nav": ["Home", "Products", "Cart"],
+       "search": "Search products",
+       "sidebar": {"title": "Filters", "items": ["Category", "Price"]},
+       "section": "All Products",
+       "columns": 3,
+       "cards": [{"title": "Product name", "lines": ["Rs. 1,200", "Add to Cart"]}],
+       "caption": "..."}
+    """
+    GREY = "#EDEDED"
+    LINE_GREY = "#9A9A9A"
+
+    brand = spec.get("brand", "")
+    nav = spec.get("nav", [])
+    search = spec.get("search")
+    sidebar = spec.get("sidebar")
+    section = spec.get("section")
+    cards = spec.get("cards", [])
+    cols = max(1, int(spec.get("columns", 3)))
+    rows_n = math.ceil(len(cards) / cols) if cards else 0
+
+    W = float(spec.get("width_in", 6.9))
+    pad, chrome_h, header_h = 0.15, 0.30, 0.42
+    gap = 0.13
+    # The card grows to hold its own lines. Fixing the height instead is what
+    # printed "Add to Cart" across the border of the card below it.
+    IMG_H, LINE_H, TITLE_GAP = 0.52, 0.185, 0.17
+    n_lines = max([len(c.get("lines", [])[:2]) for c in cards] or [0])
+    card_h = 0.07 + IMG_H + TITLE_GAP + n_lines * LINE_H + 0.13
+    sect_h = 0.28 if section else 0.0
+    side_w = 1.32 if sidebar else 0.0
+
+    grid_h = rows_n * card_h + max(0, rows_n - 1) * gap
+    side_h = (0.30 + len(sidebar["items"]) * 0.27) if sidebar else 0.0
+    body_h = max(sect_h + grid_h, side_h)
+    H = chrome_h + header_h + body_h + pad * 3
+
+    fig, ax = _fig(W, H)
+
+    def Y(v):                     # lay the screen out top down, like a screen
+        return H - v
+
+    def box(x, y, w, h, fc=FILL, ec=EDGE, lw=LW, z=2):
+        ax.add_patch(Rectangle((x, Y(y) - h), w, h, fc=fc, ec=ec, lw=lw,
+                               zorder=z))
+
+    # ---- browser window -------------------------------------------------
+    box(0, 0, W, H, lw=LW)
+    box(0, 0, W, chrome_h, fc=GREY, lw=LW)
+    for i in range(3):
+        ax.add_patch(Circle((0.20 + i * 0.16, Y(chrome_h / 2)), 0.045,
+                            fc=FILL, ec=LINE_GREY, lw=0.9, zorder=3))
+    if spec.get("url"):
+        box(0.72, 0.06, W - 0.72 - pad, chrome_h - 0.12, fc=FILL,
+            ec=LINE_GREY, lw=0.9, z=3)
+        _text(ax, 0.82, Y(chrome_h / 2), spec["url"], size=7.4, ha="left")
+
+    # ---- site header ----------------------------------------------------
+    top = chrome_h
+    _line(ax, (0, Y(top + header_h)), (W, Y(top + header_h)))
+    if brand:
+        _text(ax, pad, Y(top + header_h / 2), brand, size=10.5, bold=True,
+              ha="left")
+    if search:
+        sw = 1.75
+        sx = W - pad - sw - (0.0 if not nav else 0.0)
+        # the search field sits between the brand and the nav when both exist
+        sx = pad + 1.35 if nav else W - pad - sw
+        box(sx, top + 0.09, sw, header_h - 0.18, fc=FILL, ec=LINE_GREY, lw=0.9)
+        _text(ax, sx + 0.09, Y(top + header_h / 2), search, size=7.4,
+              ha="left")
+    if nav:
+        x = W - pad
+        for item in reversed(nav):
+            _text(ax, x, Y(top + header_h / 2), item, size=8.2, ha="right")
+            x -= 0.16 + 0.062 * len(item)
+
+    # ---- sidebar --------------------------------------------------------
+    body_top = top + header_h + pad
+    left = pad
+    if sidebar:
+        box(pad, body_top, side_w, body_h, fc=FILL, ec=LINE_GREY, lw=0.9)
+        _text(ax, pad + 0.11, Y(body_top + 0.20), sidebar.get("title", ""),
+              size=8.6, bold=True, ha="left")
+        for i, item in enumerate(sidebar["items"]):
+            iy = body_top + 0.44 + i * 0.27
+            box(pad + 0.11, iy - 0.055, 0.10, 0.10, fc=FILL, ec=LINE_GREY,
+                lw=0.9, z=3)
+            _text(ax, pad + 0.29, Y(iy), item, size=8.0, ha="left")
+        left = pad + side_w + 0.16
+
+    # ---- main column ----------------------------------------------------
+    main_w = W - left - pad
+    if section:
+        _text(ax, left, Y(body_top + 0.16), section, size=9.6, bold=True,
+              ha="left")
+    grid_top = body_top + sect_h
+    card_w = (main_w - (cols - 1) * gap) / cols
+    for i, card in enumerate(cards):
+        cx = left + (i % cols) * (card_w + gap)
+        cy = grid_top + (i // cols) * (card_h + gap)
+        box(cx, cy, card_w, card_h, fc=FILL, ec=LINE_GREY, lw=0.9)
+        box(cx + 0.07, cy + 0.07, card_w - 0.14, IMG_H, fc=GREY,
+            ec=LINE_GREY, lw=0.8, z=3)
+        ty = cy + 0.07 + IMG_H + TITLE_GAP
+        _text(ax, cx + 0.09, Y(ty), _wrap(card.get("title", ""),
+                                          max(10, int(card_w * 15)))
+              .split("\n")[0], size=8.2, bold=True, ha="left")
+        for k, line in enumerate(card.get("lines", [])[:2]):
+            _text(ax, cx + 0.09, Y(ty + (k + 1) * LINE_H), line, size=7.6,
+                  ha="left")
+
+    _save(fig, path)
+
+
 def draw_model(spec, path):
     kind = spec.get("model")
     if kind == "incremental":
@@ -645,6 +776,7 @@ RENDERERS = {
     "er": draw_er,
     "gantt": draw_gantt,
     "model": draw_model,
+    "mockup": draw_mockup,
 }
 
 

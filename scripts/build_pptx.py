@@ -67,6 +67,14 @@ BODY_H = FOOTER_TOP - BODY_TOP - Inches(0.12)
 MAX_POINTS = 6
 MAX_CHARS = 150
 
+# A table cell is inset from its column edge, and a row is taller than its
+# text. Both are measured here rather than guessed, because a table row grows
+# to fit wrapped text when PowerPoint renders it and python-pptx can only ever
+# report the height the row was *declared* with. See fit_table.
+CELL_PAD_IN = 0.09
+ROW_PAD_IN = 0.13
+CLEARANCE = Inches(0.14)   # body content never touches the footer rule
+
 STAGE_LABELS = {
     "proposal": "Project Proposal Defense",
     "mid": "Mid-Term Defense",
@@ -143,13 +151,31 @@ def est_lines(text, size, width_in):
 
 
 def fit_size(points, width_in, height_in):
-    """Largest of 18/17/16/15/14 pt at which the points still fit the box."""
-    for size in (18, 17, 16, 15, 14):
+    """Largest of 20 down to 14 pt at which the points still fit the box.
+
+    A defense slide is read from the back of a room, so a sparse slide takes
+    the larger size rather than setting four short bullets in 14 pt and
+    leaving two thirds of the slide empty.
+    """
+    for size in (20, 19, 18, 17, 16, 15, 14):
         total = sum(est_lines(p, size, width_in) * size * 1.22 + 11
                     for p in points)
         if total <= height_in * 72:
             return size
     return 14
+
+
+def hanging(paragraph, indent_in):
+    """Wrapped lines align under the text, never under the bullet marker.
+
+    Without this a two line bullet puts its second line hard against the left
+    margin, level with the dot, and the list stops reading as a list. python
+    pptx exposes no indent API, so marL/indent go on a:pPr by hand.
+    """
+    pPr = paragraph._p.get_or_add_pPr()
+    emu = int(Inches(indent_in))
+    pPr.set("marL", str(emu))
+    pPr.set("indent", str(-emu))
 
 
 def add_points(slide, points, top=BODY_TOP, height=BODY_H, size=None,
@@ -161,6 +187,9 @@ def add_points(slide, points, top=BODY_TOP, height=BODY_H, size=None,
     tf = box.text_frame
     tf.word_wrap = True
     tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    # Centring the block in the body area is what keeps a three bullet slide
+    # from sitting in the top third under a wide band of nothing.
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
     for i, point in enumerate(points):
         p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
         # An IEEE entry carries its own "[n]" marker; nothing else needs two.
@@ -168,6 +197,8 @@ def add_points(slide, points, top=BODY_TOP, height=BODY_H, size=None,
             ("•  " + point if bullet else point)
         p.space_after = Pt(11)
         p.line_spacing = 1.12
+        # "•  " is about one em; "[12] " is about two and a half.
+        hanging(p, 0.34 if p.text.startswith("[") else 0.24)
     style(tf, size)
     return box
 
@@ -193,11 +224,13 @@ def add_columns(slide, points, columns=2, top=BODY_TOP, height=BODY_H):
         tf = box.text_frame
         tf.word_wrap = True
         tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+        tf.vertical_anchor = MSO_ANCHOR.MIDDLE
         for i, point in enumerate(chunk):
             para = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
             para.text = f"{c * per + i + 1}.  {point}"
             para.space_after = Pt(10)
             para.line_spacing = 1.12
+            hanging(para, 0.28)
         style(tf, size)
 
 
@@ -244,42 +277,103 @@ def _cell_rules(cell, top=False, bottom=False, pt=1.0):
                               w=int(pt * 12700), body=body)))
 
 
+def col_widths(header, rows, total):
+    """Share the width out by how much text each column actually holds.
+
+    Equal columns squeeze a prose column such as "Module / Deliverable" into
+    two wrapped lines while a "Status" column of single words sits half empty,
+    and every extra wrapped line is what pushes the last row onto the footer.
+    """
+    n = len(header)
+    longest = [max([len(str(header[j]))]
+                   + [len(str(r[j])) for r in rows]) for j in range(n)]
+    # floor so a short column stays legible, ceiling so one long cell cannot
+    # swallow the table
+    weights = [max(9, min(w, 46)) for w in longest]
+    s = sum(weights)
+    return [int(total * w / s) for w in weights]
+
+
+def row_height(cells, widths, size):
+    """Rendered height of one row: the tallest cell, plus the row inset."""
+    lines = 1
+    for text, w in zip(cells, widths):
+        inner = w / Inches(1) - 2 * CELL_PAD_IN
+        lines = max(lines, est_lines(str(text), size, max(0.4, inner)))
+    return Emu(int(lines * size * 1.25 * (Inches(1) / 72)
+                   + ROW_PAD_IN * Inches(1)))
+
+
+def fit_table(header, rows, avail):
+    """Pick a font size, and how many rows genuinely fit in `avail`.
+
+    Returns (size, widths, n_rows, height). n_rows shorter than len(rows)
+    means the table has to run onto a second slide, which is a better answer
+    than a table drawn on top of the footer.
+    """
+    widths = col_widths(header, rows, CONTENT_W)
+    best = None
+    for size in (14, 13, 12, 11, 10):
+        used = row_height(header, widths, size)
+        n = 0
+        for r in rows:
+            rh = row_height(r, widths, size)
+            if used + rh > avail:
+                break
+            used += rh
+            n += 1
+        if best is None or n > best[2]:
+            best = (size, widths, n, used)
+        if n == len(rows):
+            return size, widths, n, used
+    return best
+
+
 def table(slide, spec, top=BODY_TOP, height=BODY_H):
     """A data table in APA 7 form, matching the report exactly.
 
     No fill, no banding, no vertical rules, no bold headings. A rule above the
     header, a rule below it, and a rule under the last row.
+
+    Heights are computed from the wrapped text rather than assumed, because a
+    row grows when it renders and python-pptx keeps reporting the height the
+    row was declared with. Assuming a flat 0.42in per row is what used to draw
+    the last row straight over the footer rule.
     """
     header, rows = spec["header"], spec["rows"]
+    size, widths, n_fit, total_h = fit_table(header, rows, height)
+    rows = rows[:n_fit]
     n_rows = 1 + len(rows)
-    row_h = int(min(Inches(0.42), height / n_rows))
     shape = slide.shapes.add_table(n_rows, len(header), MARGIN, top,
-                                   CONTENT_W, row_h * n_rows)
+                                   CONTENT_W, total_h)
     tbl = shape.table
     tbl.first_row = False              # drop PowerPoint's emphasised header
     tbl.horz_banding = False           # and its zebra striping
+    for j, w in enumerate(widths):
+        tbl.columns[j].width = Emu(w)
     # "No Style, No Grid", so the theme stops contributing borders and fills
     style_id = tbl._tbl.find(qn("a:tableStyleId"))
     if style_id is not None:
         style_id.text = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"
-    for j, text in enumerate(header):
-        cell = tbl.cell(0, j)
+
+    def fill_cell(cell, text, sz, j, **rules):
         cell.text = str(text)
         cell.fill.background()
         cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-        style(cell.text_frame, 14,
+        cell.margin_left = cell.margin_right = Inches(CELL_PAD_IN)
+        cell.margin_top = cell.margin_bottom = Inches(ROW_PAD_IN / 2)
+        style(cell.text_frame, sz,
               align=PP_ALIGN.LEFT if j == 0 else PP_ALIGN.CENTER)
-        _cell_rules(cell, top=True, bottom=True)
+        _cell_rules(cell, **rules)
+
+    for j, text in enumerate(header):
+        tbl.rows[0].height = row_height(header, widths, size)
+        fill_cell(tbl.cell(0, j), text, size, j, top=True, bottom=True)
     last = len(rows)
     for i, row in enumerate(rows, start=1):
+        tbl.rows[i].height = row_height(row, widths, size)
         for j, val in enumerate(row):
-            cell = tbl.cell(i, j)
-            cell.text = str(val)
-            cell.fill.background()
-            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-            style(cell.text_frame, 13,
-                  align=PP_ALIGN.LEFT if j == 0 else PP_ALIGN.CENTER)
-            _cell_rules(cell, bottom=(i == last))
+            fill_cell(tbl.cell(i, j), val, size, j, bottom=(i == last))
     return shape
 
 
@@ -363,8 +457,50 @@ def short_title(heading):
 
 
 def paginate(points, per_slide=MAX_POINTS):
-    return [points[i:i + per_slide]
-            for i in range(0, len(points), per_slide)] or [[]]
+    """Split into slides of at most `per_slide`, balanced across them.
+
+    Chunking greedily leaves seven points as six and one, and a slide holding
+    a single orphan bullet under an empty half page looks like a mistake. The
+    same seven split evenly read as four and three.
+    """
+    if not points:
+        return [[]]
+    n_pages = math.ceil(len(points) / per_slide)
+    per = math.ceil(len(points) / n_pages)
+    return [points[i:i + per] for i in range(0, len(points), per)]
+
+
+def expand_tables(specs):
+    """A table too tall for one slide continues on the next, header repeated.
+
+    The alternative is what the flat row height used to produce: the last rows
+    drawn straight over the footer rule.
+    """
+    out = []
+    for spec in specs:
+        tbl = spec.get("table")
+        if not tbl:
+            out.append(spec)
+            continue
+        header, rows = tbl["header"], list(tbl["rows"])
+        avail = BODY_H - CLEARANCE - (Inches(0.72) if spec.get("caption")
+                                      else Inches(0))
+        parts, first = [], True
+        while rows:
+            n = max(1, fit_table(header, rows, avail)[2])
+            part = dict(spec)
+            part["table"] = dict(tbl, rows=rows[:n])
+            part["table"].pop("note", None)
+            if not first:
+                part["title"] = f"{spec['title']} (continued)"
+                if spec.get("caption"):
+                    part["caption"] = f"{spec['caption']} (continued)"
+            parts.append(part)
+            rows, first = rows[n:], False
+        if tbl.get("note"):        # the note belongs under the final rule
+            parts[-1]["table"]["note"] = tbl["note"]
+        out.extend(parts)
+    return out
 
 
 # --------------------------------------------------------------- deck plan
@@ -530,6 +666,8 @@ def build(content_path, out_path, project=None):
             specs.insert(0, {"title": "Contents", "points": contents,
                              "columns": 2 if len(contents) > 6 else 1})
 
+    specs = expand_tables(specs)
+
     n = 1
     for i, spec in enumerate(specs):
         slide = blank(prs)
@@ -552,19 +690,20 @@ def build(content_path, out_path, project=None):
             top = BODY_TOP
             num, title = split_table_caption(spec.get("caption"))
             if num:
-                # APA head: "Table 1" flush left, then the italic title
+                # APA head: "Table 1" flush left, then the title. Roman, not
+                # APA's italic, matching the report (see add_apa_caption).
                 textbox(slide, MARGIN, BODY_TOP, CONTENT_W, Inches(0.30), num,
                         14, bold=True)
                 textbox(slide, MARGIN, BODY_TOP + Inches(0.30), CONTENT_W,
                         Inches(0.30), title, 14, color=MUTED)
                 top = BODY_TOP + Inches(0.72)
-            table(slide, spec["table"], top=top,
-                  height=BODY_H - (top - BODY_TOP))
+            shape = table(slide, spec["table"], top=top,
+                          height=BODY_H - (top - BODY_TOP) - CLEARANCE)
             if spec["table"].get("note"):
-                note_top = top + Inches(0.42) * (1 + len(spec["table"]["rows"]))
-                if note_top < FOOTER_TOP - Inches(0.4):
-                    textbox(slide, MARGIN, note_top + Inches(0.10), CONTENT_W,
-                            Inches(0.3),
+                # measured off the table that was actually drawn, not guessed
+                note_top = top + shape.height + Inches(0.10)
+                if note_top < FOOTER_TOP - Inches(0.34):
+                    textbox(slide, MARGIN, note_top, CONTENT_W, Inches(0.3),
                             "Note. " + spec["table"]["note"], 12, color=MUTED)
         elif spec.get("columns"):
             add_columns(slide, spec.get("points", []), spec["columns"])

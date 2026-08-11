@@ -5,8 +5,9 @@ description: >
   Defense, Mid-Term Defense, Mid-Term Progress Report, or Final Report, for any
   TU semester project (BCA / B.Sc.CSIT / BIM / BIT, 4th sem, 6th sem, etc.) as
   a verified A4 PDF plus a matching .pptx defense deck that presents that same
-  report slide by slide (both Canva-importable; the editable .docx source is
-  kept too), with an auto-generated TABLE OF CONTENTS, centered chapter
+  report slide by slide, and the deck again as a slide-formatted landscape PDF
+  (all Canva-importable; the editable .docx source is kept too), with an
+  auto-generated TABLE OF CONTENTS, centered chapter
   headings, rendered diagrams including a software development model figure and
   an increment-based Gantt chart, and IEEE-style references. Times New Roman
   throughout, text and diagrams alike, and not one em dash anywhere. Use when
@@ -46,7 +47,16 @@ test lifecycle. Enforced by Pass 0c and Pass 4.
 in parallel. `build_pptx.py` walks the same content JSON in the same order and
 turns it into slides: every chapter, every figure under the same figure number
 the PDF gives it, every table, the same references. Pass 7e fails the build if a
-chapter never reaches the deck.
+chapter never reaches the deck. The deck then ships twice, as the .pptx and as a
+slide-formatted PDF of the same slides, so it presents on a machine with no
+PowerPoint and prints as handouts.
+
+**4. Verify the deck where it renders, not where it is declared.** python-pptx
+reports the height a shape was *declared* with. PowerPoint then grows table rows
+to fit wrapped text, so a table can measure as fitting and still print over the
+footer, and Pass 7c cannot see it. Pass 8 converts the deck to PDF and reads the
+real word positions back with `pdftotext -bbox`. If content overflows anywhere,
+that is the pass that catches it.
 
 ## Workflow (always in this order)
 
@@ -106,14 +116,21 @@ The document needs a **Software Development Model figure**, a Flowchart, a
 Use-Case Diagram, a DFD Level-0, an ER Diagram, and a Gantt chart, all as **real
 rendered images** drawn by `scripts/diagram_lib.py` (matplotlib). Author them as
 `"diagram"` entries in the content JSON (types: `model`, `flowchart`, `usecase`,
-`dfd0`, `er`, `gantt`; see `references/content-schema.md`). The builder renders
-each to a clean 200-DPI PNG and inserts it with a numbered caption
+`dfd0`, `er`, `gantt`, `mockup`; see `references/content-schema.md`). The builder
+renders each to a clean 200-DPI PNG and inserts it with a numbered caption
 automatically, and the deck builder re-renders the layout-driven ones wider so
 they fill a 16:9 slide.
 
-Diagram text uses the best Times New Roman on the system (genuine TTF if
-installed, else fontconfig's Times New Roman mapping, Liberation Serif, which is
-metrically identical). Diagrams contain only shapes, connectors, and labels; no
+For `mid`, `progress` and `final`, add a **`mockup`** figure to Work Completed
+(or Implementation): a wireframe of the main screen of the system. A panel
+asking "what have you actually built" is answered by one picture far better than
+by a paragraph, and the same figure becomes the reference the interface is
+coded against afterwards, which is the point of drawing it before the code
+exists. It is line art rather than a colour screenshot, so it never implies a
+running screen that is not there yet. A `proposal` does not need one.
+
+Diagram text uses the best Times New Roman on the system (see **Fonts** below).
+Diagrams contain only shapes, connectors, and labels; no
 axes, gridlines, or other chart artifacts (the Gantt keeps its week grid and
 legend). Populate every diagram from the actual project: real actors, real
 entities with real keys, real data flows, real increments, real schedule.
@@ -130,33 +147,108 @@ python3 <skill-dir>/scripts/generate.py content.json "<Project Title> - <Stage>"
 |---|---|---|
 | `check_content.py` | **0a to 0d** | prose (no dashes), structure, SDLC model consistency and Gantt shape, slide readability. Runs first, so a bad dash costs a second instead of ninety. |
 | pass-1 build, temp PDF, pass-2 build | | real TOC page numbers resolved against where headings actually land |
+| `times_font.py` | | a font *named* Times New Roman exists for LibreOffice to resolve against, so both PDFs carry a Times name and not a substitute's (see **Fonts** below) |
 | `verify_docx.py` | **1 to 5** | A4 geometry; Times New Roman 16/14/12; 1.5 spacing, justified body, centered chapter headings; structure, TOC, model, APA table format and stage rules; prose |
-| `export_pdf.py` | **6** | A4, embedded Times-family fonts, diagrams intact, TOC page numbers verified against the final PDF |
+| `export_pdf.py` | **6** | A4, every embedded font *named* Times New Roman, diagrams intact, TOC page numbers verified against the final PDF |
 | `build_pptx.py` | | the deck, planned from the same content JSON |
 | `verify_pptx.py` | **7a to 7f** | 16:9, all Times New Roman, shapes in bounds, stage rules, coverage of every chapter and figure, readable bullets, no dashes |
+| `export_slides_pdf.py` | **8a to 8d** | the deck as one landscape page per slide; geometry, embedded fonts named Times New Roman, figures intact, and the rendered word positions checked so nothing overflows onto the footer |
 
 It produces:
 - `<name>.pdf`, the report deliverable (present it, or import into Canva)
 - `<name>.pptx`, the defense slides (present, or import into Canva)
+- `<name> Slides.pdf`, the same deck as a PDF, one slide per page
 - `<name>.docx`, the editable source; only needed to hand-edit in Word
 
 **Every pass must PASS.** If one fails, fix the content JSON. Never silence a
 check, never hand-edit XML, and never reach for another docx/PDF/pptx path.
-(`--no-pptx` skips the deck only if the user explicitly does not want slides.)
+(`--no-pptx` skips the deck and its PDF only if the user explicitly does not
+want slides.)
 
 The document skeleton is built automatically: cover page (unnumbered), then the
 TABLE OF CONTENTS (dotted leaders, page numbers, roman-numeral footer), then the
 body (arabic page numbers restarting at 1), exactly like the TU reference
-reports. Canva-friendliness: text stays real text (Canva maps it to its own
-Times New Roman on import) and each diagram imports as a selectable, movable
-image. Deliver the PDF and the PPTX, PDF first.
+reports. The report stays plain: prose, APA tables, numbered figures, no colour
+panels or decoration. The deck is where the layout work goes. Canva-friendliness:
+text stays real text (Canva maps it to its own Times New Roman on import) and
+each diagram imports as a selectable, movable image. Deliver the report PDF
+first, then the PPTX, then the slide PDF.
+
+### Fonts
+
+Setting Times New Roman in the .docx and .pptx is only half the job, and Passes
+2 and 7b only confirm that half. LibreOffice still has to resolve that name
+against an installed font when it makes the PDF. On a stock Linux box Times New
+Roman is not installed, so fontconfig quietly hands back Liberation Serif. The
+page still *looks* right, because Liberation Serif is metric compatible, so
+nothing appears wrong locally.
+
+What breaks is the Canva import. **Canva re-maps a PDF's text by font name**, it
+has never heard of Liberation Serif, and it falls back to its house default, IBM
+Plex Sans. The document turns sans serif in Canva, and anything printed from
+Canva prints sans serif. The metrics were never the problem; the *name* was.
+
+`scripts/times_font.py` closes that gap and `generate.py` runs it first:
+
+- Genuine Times New Roman installed (macOS, Windows, Linux with
+  `ttf-mscorefonts-installer`)? It is used as-is, and any previously built
+  stand-in is deleted. Two families both answering to "Times New Roman" would
+  leave it to chance which one fontconfig hands LibreOffice, so they never
+  coexist.
+- Otherwise it builds a metric-compatible stand-in once, into
+  `~/.local/share/fonts/tu-defense-times/`, by taking Liberation Serif (or
+  Tinos, or Nimbus Roman) and rewriting **only** its `name` table so the family
+  reads `Times New Roman` and the PostScript names read `TimesNewRomanPSMT`,
+  `TimesNewRomanPS-BoldMT`, `-ItalicMT`, `-BoldItalicMT`. Outlines, metrics and
+  kerning are untouched. This is the same typeface it was, filed under the name
+  the toolchain has to see. It is generated locally, never shipped with the
+  skill, and dropping the "Liberation" reserved name is what OFL 1.1 requires of
+  a modified version anyway.
+
+Passes 6 and 8b then **reject** any font name that is not a Times name, so a PDF
+that would go sans serif in Canva fails the build instead of shipping. Liberation
+Serif, Tinos, Nimbus Roman and Thorndale all render fine and all fail this check
+on purpose. Confirm any PDF yourself with:
+
+```bash
+pdffonts "<name>.pdf"        # every row must read TimesNewRoman..., emb = yes
+python3 <skill-dir>/scripts/times_font.py --check
+```
+
+For the genuine faces rather than a metric-compatible stand-in:
+
+```bash
+sudo apt install ttf-mscorefonts-installer
+sudo /usr/lib/update-notifier/package-data-downloader   # the step apt defers
+```
+
+> Installing the package is not enough on Ubuntu. It ships no fonts; it
+> downloads them later through `update-notifier`, and until that runs
+> `/usr/share/fonts/truetype/msttcorefonts/` stays **empty** while `dpkg -l`
+> happily reports the package as installed. Check the directory, not the
+> package. Failing that, fetch it into the user font dir with no root at all:
+> `wget https://downloads.sourceforge.net/corefonts/times32.exe && cabextract -L
+> times32.exe -d ~/.local/share/fonts/msttcorefonts && fc-cache -f`.
+
+Then rebuild; `times_font.py` prefers the genuine faces automatically. Genuine
+Times New Roman reports its foundry as "Monotype Typography" in nameID 8, which
+is a credit line inside the real font, not a different typeface, and it never
+reaches the PDF. Diagram labels resolve through the same order, so they follow
+whichever is installed.
 
 The individual scripts remain available for debugging one stage:
 ```bash
 python3 <skill-dir>/scripts/check_content.py content.json
 python3 <skill-dir>/scripts/build_pptx.py content.json "<name>.pptx"
 python3 <skill-dir>/scripts/verify_pptx.py "<name>.pptx" content.json
+python3 <skill-dir>/scripts/export_slides_pdf.py "<name>.pptx" "<name> Slides.pdf"
 ```
+
+> Give the slide PDF a name of its own, as `generate.py` does. LibreOffice names
+> its output after its input, so converting `Report.pptx` next to `Report.pdf`
+> overwrites the report with the deck without saying a word. `export_slides_pdf`
+> converts through a temporary directory for that reason, and `generate.py`
+> re-checks the report PDF afterwards.
 
 ### Step 5: Customising the slides (optional)
 The deck is planned from the report: title, Contents, then each chapter and
@@ -171,22 +263,24 @@ Full detail in `references/format-spec.md`. Summary:
 
 | Rule | Value |
 |---|---|
-| Deliverables | **PDF** (A4, embedded fonts, Canva-importable) + **PPTX deck** (16:9, Canva-importable); the .docx source only for hand-edits |
+| Deliverables | **PDF** (A4, embedded fonts, Canva-importable) + **PPTX deck** (16:9, Canva-importable) + **Slides PDF** (the deck, landscape 13.333 x 7.5in, one page per slide); the .docx source only for hand-edits |
 | File type / page | .docx source, A4 (210 x 297 mm) |
 | Margins | left **1.5in**; top, bottom, right **1in** |
-| Font | Times New Roman: body, headings, tables, Gantt, captions, page numbers, cover. No exceptions. |
+| Font | Times New Roman: body, headings, tables, Gantt, captions, page numbers, cover. No exceptions. The exported PDFs must also *carry the name* (`pdffonts` shows `TimesNewRoman...`), or Canva substitutes IBM Plex Sans. See **Fonts**. |
 | Chapter heading (level 1) | 16 pt bold, **centered** |
 | Sub-heading (4.1, 4.2, ...) | 14 pt bold, left |
 | Child headings (a., b., i., ii., ...) | 12 pt bold, left |
 | Paragraph text | 12 pt, justified, **1.5 line spacing** |
 | Figure captions | below the figure, centered, `Figure <n>: <text>`, 12 pt |
-| **Tables** | **APA 7**: bold `Table <n>` then the italic title above, flush left; horizontal rules only, no vertical rules, no shading; headings centered and not bold; optional italic `Note.` beneath |
+| **Tables** | **APA 7**: bold `Table <n>` then the title above, flush left; horizontal rules only, no vertical rules, no shading; headings centered and not bold; optional italic `Note.` beneath. The title is **roman**, not APA's italic, so no caption in the report is italic |
+| **Chapters** | every level-1 heading opens a new page, in every stage. Set `chapter_page_breaks: false` to pack them |
+| **Figures** | image and caption never split across a page: the image carries `keep_with_next`, the caption `keep_together` |
 | TABLE OF CONTENTS | auto-generated; dotted leaders and verified page numbers; roman footer |
 | Page numbers | footer, centered; cover unnumbered; TOC roman (i, ii); body arabic restarting at 1 |
 | Dashes | **none**: no em dash, en dash, `--`, ` - ` as a dash, or `...` |
 | SDLC model | declared, justified, drawn as a figure, and matched by the Gantt shape |
 | References | IEEE style, `[1] A. Author, "Title," Publisher, Year.`, always the last section |
-| Slides (.pptx) | 16:9; Times New Roman only; presents the report chapter by chapter; verified by Pass 7 |
+| Slides (.pptx) | 16:9; Times New Roman only; presents the report chapter by chapter; verified by Pass 7, then by Pass 8 where it renders |
 
 ## Hard rules
 - Never generate the docx or pptx by hand (raw XML, LibreOffice macros,
